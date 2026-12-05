@@ -32,7 +32,8 @@ html.dark-theme #cloudForm input[type=text],
 html.dark-theme #cloudForm input[type=password],
 html.dark-theme #addForm input[type=text],
 html.dark-theme #addForm select,
-html.dark-theme .sec-row input{ background:var(--card); color:var(--ink); border-color:var(--border); }
+html.dark-theme .sec-row input, html.dark-theme .sec-row textarea{ background:var(--card); color:var(--ink); border-color:var(--border); }
+html.dark-theme .sec-row .sec-chords{ color:var(--accent); }
 html.dark-theme .cloud-sql{ background:#0e0c09; }
 #themeToggle{
   background:none;border:1px solid var(--border);color:var(--ink);border-radius:8px;
@@ -170,13 +171,16 @@ h2{font-size:1rem;color:var(--muted);margin:0 0 4px;font-weight:600;}
 #addForm input[type=text], #addForm select{
   width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:6px;font-size:0.88rem;font-family:Arial,sans-serif;
 }
-.sec-row{display:flex;gap:6px;margin-bottom:6px;align-items:center;}
-.sec-row input{flex:1;padding:7px 8px;border:1px solid var(--border);border-radius:6px;font-size:0.82rem;}
-.sec-row input.sec-label{flex:0.8;}
-.sec-row input.sec-chords{flex:1.4;font-family:'Courier New',monospace;}
-.sec-row input.sec-lyric{flex:1.4;}
-.sec-row .sec-del{background:none;border:none;color:#a33;font-size:1.1rem;cursor:pointer;padding:0 4px;}
-.sec-row .sec-ins{background:none;border:none;color:#3f7d4f;font-size:1.2rem;cursor:pointer;padding:0 4px;font-weight:bold;line-height:1;}
+/* Edición de secciones: etiqueta + botones en la línea de arriba; los ACORDES
+   en su propia línea a todo el ancho (protagonistas) y la LETRA debajo, más
+   chica y secundaria. Así se ve toda la notación sin correr para el costado. */
+.sec-row{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin-bottom:10px;padding-bottom:10px;border-bottom:1px dashed var(--border);}
+.sec-row input, .sec-row textarea{padding:8px 9px;border:1px solid var(--border);border-radius:6px;font-size:0.85rem;min-width:0;font-family:inherit;}
+.sec-row input.sec-label{order:1;flex:1 1 120px;font-weight:bold;}
+.sec-row .sec-ins{order:2;background:none;border:none;color:var(--green);font-size:1.4rem;cursor:pointer;padding:0 7px;font-weight:bold;line-height:1;}
+.sec-row .sec-del{order:3;background:none;border:none;color:#cc4a5e;font-size:1.3rem;cursor:pointer;padding:0 7px;line-height:1;}
+.sec-row .sec-chords{order:4;flex:1 1 100%;font-family:'Courier New',monospace;font-size:1rem;font-weight:bold;letter-spacing:.4px;color:var(--accent);resize:none;overflow:hidden;white-space:pre-wrap;word-break:break-word;line-height:1.5;}
+.sec-row input.sec-lyric{order:5;flex:1 1 100%;font-size:0.78rem;opacity:.7;}
 .smallbtn{font-size:0.78rem;background:var(--accent-light);color:var(--accent);border:1px solid var(--border);
   border-radius:8px;padding:6px 10px;cursor:pointer;font-family:Arial,sans-serif;}
 .form-actions{display:flex;gap:8px;margin-top:12px;}
@@ -1796,7 +1800,7 @@ function addSectionRow(label,chords,lyric){
   row.className='sec-row';
   row.innerHTML = `
     <input type="text" class="sec-label" placeholder="Etiqueta (Intro, Coro...)">
-    <input type="text" class="sec-chords" placeholder="Acordes: RE LA MIm SOL">
+    <textarea class="sec-chords" rows="1" placeholder="Acordes: RE LA MIm SOL"></textarea>
     <input type="text" class="sec-lyric" placeholder="Letra (opcional)">
     <button type="button" class="sec-del">&times;</button>
   `;
@@ -1804,7 +1808,26 @@ function addSectionRow(label,chords,lyric){
   row.querySelector('.sec-chords').value = chords || '';
   row.querySelector('.sec-lyric').value = lyric || '';
   fSections.appendChild(row);
+  autoGrowChords(row.querySelector('.sec-chords'));
 }
+
+// El campo de acordes es un textarea que se agranda solo y envuelve el texto,
+// así se ven TODAS las notas sin correr para el costado. El Enter no mete
+// saltos (una línea de acordes es una sola línea lógica).
+function autoGrowChords(ta){
+  if(!ta) return;
+  ta.style.height = 'auto';
+  ta.style.height = (ta.scrollHeight) + 'px';
+}
+function growAllChords(root){
+  (root || document).querySelectorAll('textarea.sec-chords').forEach(autoGrowChords);
+}
+document.addEventListener('input', (e)=>{
+  if(e.target && e.target.classList && e.target.classList.contains('sec-chords')) autoGrowChords(e.target);
+});
+document.addEventListener('keydown', (e)=>{
+  if(e.target && e.target.classList && e.target.classList.contains('sec-chords') && e.key === 'Enter') e.preventDefault();
+});
 addSectionRow();
 document.getElementById('addSectionBtn').addEventListener('click', ()=>addSectionRow());
 fSections.addEventListener('click', (e)=>{
@@ -1889,7 +1912,7 @@ document.getElementById('saveSongBtn').addEventListener('click', ()=>{
   const sections = [];
   fSections.querySelectorAll('.sec-row').forEach(row=>{
     const label = row.querySelector('.sec-label').value.trim();
-    const chords = normalizeChordLine(row.querySelector('.sec-chords').value.trim());
+    const chords = normalizeChordLine(row.querySelector('.sec-chords').value.replace(/\n/g,' ').trim());
     const lyric = row.querySelector('.sec-lyric').value.trim();
     if(chords) sections.push([label, chords, lyric || null]);
   });
@@ -3704,7 +3727,7 @@ function escAttr(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/
 function secRowHtml(l,c,ly){
   return '<div class="sec-row">'+
     '<input type="text" class="sec-label" placeholder="Etiqueta (Intro, Coro...)" value="'+escAttr(l)+'">'+
-    '<input type="text" class="sec-chords" placeholder="Acordes: RE LA MIm SOL" value="'+escAttr(c)+'">'+
+    '<textarea class="sec-chords" rows="1" placeholder="Acordes: RE LA MIm SOL">'+escAttr(c)+'</textarea>'+
     '<input type="text" class="sec-lyric" placeholder="Letra (opcional)" value="'+escAttr(ly)+'">'+
     '<button type="button" class="sec-ins" title="Insertar línea debajo">+</button>'+
     '<button type="button" class="sec-del" title="Quitar línea">&times;</button></div>';
@@ -3731,6 +3754,7 @@ function enterBoxEdit(id, key, boxEl){
       '<div class="be-actions"><button type="button" class="be-save">&#128190; Guardar</button>'+
         '<button type="button" class="be-cancel">Cancelar</button></div>'+
     '</div>';
+  growAllChords(boxEl);
 }
 function saveBoxEdit(boxEl){
   const id = boxEl.getAttribute('data-id');
@@ -3741,7 +3765,7 @@ function saveBoxEdit(boxEl){
   const sections = [];
   boxEl.querySelectorAll('.be-sections .sec-row').forEach(row=>{
     const label = row.querySelector('.sec-label').value.trim();
-    const chords = normalizeChordLine(row.querySelector('.sec-chords').value.trim());
+    const chords = normalizeChordLine(row.querySelector('.sec-chords').value.replace(/\n/g,' ').trim());
     const lyric = row.querySelector('.sec-lyric').value.trim();
     if(chords) sections.push([label, chords, lyric || null]);
   });
