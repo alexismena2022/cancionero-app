@@ -88,6 +88,17 @@ h2{font-size:1rem;color:var(--muted);margin:0 0 4px;font-weight:600;}
 .box-editor .be-actions{margin-top:8px;display:flex;gap:8px;}
 .box-editor .be-save{background:#3f7d4f;color:#fff;border:none;border-radius:6px;padding:9px 18px;cursor:pointer;font-weight:bold;}
 .box-editor .be-cancel{background:var(--card);border:1px solid var(--border);border-radius:6px;padding:9px 18px;cursor:pointer;color:var(--ink);}
+/* Editor como panel superpuesto (grande, se ve toda la canción de una) */
+.edit-modal{position:fixed;inset:0;z-index:120;display:none;background:rgba(0,0,0,.55);overflow-y:auto;-webkit-overflow-scrolling:touch;padding:calc(14px + env(safe-area-inset-top,0px)) 10px calc(14px + env(safe-area-inset-bottom,0px));}
+.edit-modal.open{display:block;}
+.edit-modal-inner{background:var(--bg);border:1px solid var(--border);border-radius:16px;width:min(900px,96vw);margin:0 auto;box-shadow:0 24px 70px rgba(0,0,0,.45);padding:14px 16px 20px;}
+.edit-modal .box-editor .be-title{font-size:1rem;}
+.be-modal-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px;}
+.be-modal-title{font-weight:bold;font-size:1.05rem;color:var(--ink);font-family:Georgia,serif;}
+.be-close{background:none;border:none;color:var(--muted);font-size:1.7rem;line-height:1;cursor:pointer;padding:0 6px;}
+.edit-modal .be-actions{position:sticky;bottom:0;background:var(--bg);padding:12px 0 2px;margin-top:14px;border-top:1px solid var(--border);}
+.edit-modal .be-save{flex:1;font-size:1rem;padding:12px;}
+.edit-modal .be-cancel{flex:1;font-size:1rem;padding:12px;}
 #listMenu{position:fixed;z-index:200;background:var(--card,#fff);border:1px solid var(--border,#ccc);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.3);padding:6px;min-width:190px;max-height:60vh;overflow:auto;display:none;}
 #listMenu.open{display:block;}
 #listMenu button{display:block;width:100%;text-align:left;background:none;border:none;color:var(--ink,#222);padding:9px 10px;border-radius:6px;cursor:pointer;font-size:0.9rem;}
@@ -754,6 +765,10 @@ create policy "allow all" on cancionero_kv for all using (true) with check (true
   <button id="themeToggle" title="Cambiar tema">&#127769;</button>
   <div class="footer-by">by Samu Mena</div>
 </footer>
+
+<div id="editModal" class="edit-modal" aria-hidden="true">
+  <div id="editModalInner" class="edit-modal-inner" role="dialog" aria-modal="true"></div>
+</div>
 
 <div id="overlay">
   <span class="closebtn" onclick="closeOverlay()">&times;</span>
@@ -3732,19 +3747,30 @@ function secRowHtml(l,c,ly){
     '<button type="button" class="sec-ins" title="Insertar línea debajo">+</button>'+
     '<button type="button" class="sec-del" title="Quitar línea">&times;</button></div>';
 }
+function openEditModal(){
+  const m = document.getElementById('editModal');
+  m.classList.add('open'); m.setAttribute('aria-hidden','false');
+  m.scrollTop = 0;
+  document.body.style.overflow = 'hidden'; // que no scrollee el fondo
+}
+function closeEditModal(){
+  const m = document.getElementById('editModal');
+  m.classList.remove('open'); m.setAttribute('aria-hidden','true');
+  document.getElementById('editModalInner').innerHTML = '';
+  document.body.style.overflow = '';
+}
 function enterBoxEdit(id, key, boxEl){
-  if(!boxEl){ return; }
   const song = findSong(id); if(!song) return;
   const isGuitar = currentNotationMode==='guitarra';
   const useKey = KEYS.includes(key) ? key : song.versions[0].key;
   const resolved = isGuitar ? resolveGuitarVersion(song, useKey) : resolveVersion(song, useKey);
-  boxEl.classList.add('editing');
-  boxEl.setAttribute('draggable','false');
-  boxEl.dataset.editGuitar = isGuitar ? '1' : '';
   const rows = resolved.sections.map(sec=>secRowHtml(sec[0], sec[1], sec[2])).join('');
   const keyOpts = KEYS.map(k=>'<option '+(k===useKey?'selected':'')+'>'+k+'</option>').join('');
-  boxEl.querySelector('.song-box-body').innerHTML =
-    '<div class="box-editor">'+
+  const inner = document.getElementById('editModalInner');
+  inner.innerHTML =
+    '<div class="box-editor" data-id="'+escAttr(id)+'" data-edit-guitar="'+(isGuitar?'1':'')+'">'+
+      '<div class="be-modal-head"><span class="be-modal-title">&#9998;&#65039; Editar canción</span>'+
+        '<button type="button" class="be-close" title="Cerrar">&times;</button></div>'+
       '<input type="text" class="be-title" value="'+escAttr(song.title)+'" placeholder="Título">'+
       '<div class="be-keyrow">Tono: <select class="be-key">'+keyOpts+'</select>'+
         '<span class="be-hint">acordes SIN letra; la letra va aparte</span></div>'+
@@ -3754,8 +3780,28 @@ function enterBoxEdit(id, key, boxEl){
       '<div class="be-actions"><button type="button" class="be-save">&#128190; Guardar</button>'+
         '<button type="button" class="be-cancel">Cancelar</button></div>'+
     '</div>';
-  growAllChords(boxEl);
+  openEditModal();
+  growAllChords(inner);
 }
+// Manejo de clicks del editor (ahora vive en el panel superpuesto)
+document.getElementById('editModal').addEventListener('click', (e)=>{
+  if(e.target.id === 'editModal'){ closeEditModal(); return; } // click en el fondo oscuro
+  const box = document.getElementById('editModalInner').querySelector('.box-editor');
+  if(!box) return;
+  if(e.target.closest('.be-close') || e.target.closest('.be-cancel')){ closeEditModal(); return; }
+  if(e.target.closest('.be-add-top')){ box.querySelector('.be-sections').insertAdjacentHTML('afterbegin', secRowHtml('','','')); return; }
+  if(e.target.closest('.be-add')){ box.querySelector('.be-sections').insertAdjacentHTML('beforeend', secRowHtml('','','')); return; }
+  if(e.target.closest('.be-save')){ saveBoxEdit(box); return; }
+  if(e.target.closest('.sec-ins')){ e.target.closest('.sec-row').insertAdjacentHTML('afterend', secRowHtml('','','')); return; }
+  if(e.target.closest('.sec-del')){
+    const rows = box.querySelectorAll('.be-sections .sec-row');
+    if(rows.length>1) e.target.closest('.sec-row').remove();
+    return;
+  }
+});
+document.addEventListener('keydown', (e)=>{
+  if(e.key==='Escape' && document.getElementById('editModal').classList.contains('open')) closeEditModal();
+});
 function saveBoxEdit(boxEl){
   const id = boxEl.getAttribute('data-id');
   const isGuitar = boxEl.dataset.editGuitar==='1';
@@ -3782,6 +3828,7 @@ function saveBoxEdit(boxEl){
     saveOverrides();
   }
   const item = cart.find(c=>c.id===id); if(item) item.targetKey = useKey;
+  if(typeof closeEditModal==='function') closeEditModal();
   renderSongList(); renderCart();
   if(typeof toast==='function') toast('Canción guardada');
 }
