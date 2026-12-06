@@ -149,6 +149,7 @@ h2{font-size:1rem;color:var(--muted);margin:0 0 4px;font-weight:600;}
 .song-box-body{padding:6px 8px 10px;}
 .section-line{font-size:0.92em;margin:3px 0;}
 .section-label{color:var(--muted);font-style:italic;margin-right:5px;font-size:0.85em;}
+.section-label.is-coro{color:var(--ink);font-style:normal;font-weight:800;text-transform:uppercase;letter-spacing:.3px;}
 .chords{font-family:'Courier New',monospace;font-weight:bold;color:var(--accent);}
 .lyric{color:var(--muted);font-size:0.8em;margin-left:4px;}
 .box-controls{display:flex;align-items:center;gap:4px;}
@@ -270,6 +271,7 @@ h2{font-size:1rem;color:var(--muted);margin:0 0 4px;font-weight:600;}
   font-size:calc(var(--prev-size) * 1.6 * var(--live-zoom,1));line-height:1.9;margin:14px 0;color:#eceaf6;max-width:760px;margin-left:auto;margin-right:auto;
 }
 .present-label{color:#9a98ad;font-style:italic;margin-right:8px;font-size:0.7em;}
+.present-label.is-coro{color:#eceaf6;font-style:normal;font-weight:800;text-transform:uppercase;letter-spacing:.5px;}
 .present-chords{font-family:'Courier New',monospace;font-weight:bold;color:#8d84ef;}
 .present-lyric{color:#a6a2b8;font-size:0.62em;display:block;margin-top:2px;}
 .present-navbtn{
@@ -1551,7 +1553,7 @@ function buildBoxHtml(item){
     const [label, chords, lyric] = sec;
     if(!chords) return '';
     return `<div class="section-line">
-      ${label? '<span class="section-label">'+label+':</span>':''}
+      ${label? '<span class="section-label'+(isChorusLabel(label)?' is-coro':'')+'">'+label+':</span>':''}
       <span class="chords">${renderChordsHtml(chords)}</span>
       ${lyric? '<span class="lyric">"'+lyric+'"</span>':''}
     </div>`;
@@ -2202,6 +2204,8 @@ const presentCounter = document.getElementById('presentCounter');
 const presentDots = document.getElementById('presentDots');
 let presentIndex = 0;
 
+// Las secciones de coro se muestran en MAYÚSCULAS y negrita para que resalten
+function isChorusLabel(label){ return /\b(coro|estribillo)\b/i.test(label || ''); }
 function buildPresentSlideHtml(item){
   const song = findSong(item.id);
   if(!song) return '<div class="present-slide"></div>';
@@ -2210,7 +2214,7 @@ function buildPresentSlideHtml(item){
     const [label, chords, lyric] = sec;
     if(!chords) return '';
     return `<div class="present-section">
-      ${label? '<span class="present-label">'+label+':</span>':''}
+      ${label? '<span class="present-label'+(isChorusLabel(label)?' is-coro':'')+'">'+label+':</span>':''}
       <span class="present-chords">${renderChordsHtml(chords)}</span>
       ${lyric? '<span class="present-lyric">"'+lyric+'"</span>':''}
     </div>`;
