@@ -3255,14 +3255,23 @@ document.getElementById('liveKeyDown').addEventListener('click', ()=> shiftLiveK
 liveKeySel.addEventListener('change', ()=>{ setLiveKey(liveKeySel.value); liveKeySel.blur(); });   // soltar el foco: así las flechas de un pedal no mueven el selector
 document.getElementById('liveKeyReset').addEventListener('click', ()=> resetLiveKey());
 
-// si se abrió una lista y se cambiaron tonos, se ofrece guardarlos en esa lista (solo si las canciones y su orden son las mismas)
-function liveSaveCandidate(){
-  if(!activeListId) return null;
-  const l = lists.find(x=>x.id===activeListId);
-  if(!l) return null;
+// Si el set que estás tocando coincide con una lista guardada (mismas canciones
+// y mismo orden) y cambiaste algún tono, se ofrece guardar esos tonos en la lista.
+function listMatchesCart(l){
   const items = Array.isArray(l.items) ? l.items : [];
-  if(items.length !== cart.length || !items.every((it,i)=> it.id === cart[i].id)) return null;
-  return sameAsCart(items) ? null : l;
+  return cart.length > 0 && items.length === cart.length && items.every((it,i)=> it.id === cart[i].id);
+}
+function liveSaveCandidate(){
+  // 1) prioridad: la lista que abriste explícitamente en esta sesión
+  if(activeListId){
+    const l = lists.find(x=>x.id===activeListId);
+    if(l && listMatchesCart(l)) return sameAsCart(l.items) ? null : l;
+  }
+  // 2) si no abriste ninguna (armaste el set a mano o reabriste la app), buscamos
+  //    una lista guardada que tenga EXACTAMENTE las mismas canciones en el mismo orden
+  const matches = lists.filter(listMatchesCart);
+  if(matches.length === 1) return sameAsCart(matches[0].items) ? null : matches[0];
+  return null; // ninguna, o varias iguales (ambiguo): no arriesgamos guardar en la que no es
 }
 function updateLiveSaveBtn(){
   const btn = document.getElementById('liveSaveList');
@@ -3275,6 +3284,7 @@ document.getElementById('liveSaveList').addEventListener('click', ()=>{
   if(!l) return;
   l.items = cartAsItems();
   l.updated = new Date().toISOString();
+  activeListId = l.id;
   saveLists();
   updateLiveSaveBtn();
   renderLists();
