@@ -89,7 +89,7 @@ h2{font-size:1rem;color:var(--muted);margin:0 0 4px;font-weight:600;}
 .box-editor .be-save{background:#3f7d4f;color:#fff;border:none;border-radius:6px;padding:9px 18px;cursor:pointer;font-weight:bold;}
 .box-editor .be-cancel{background:var(--card);border:1px solid var(--border);border-radius:6px;padding:9px 18px;cursor:pointer;color:var(--ink);}
 /* Editor como panel superpuesto (grande, se ve toda la canción de una) */
-.edit-modal{position:fixed;inset:0;z-index:120;display:none;background:rgba(0,0,0,.55);overflow-y:auto;-webkit-overflow-scrolling:touch;padding:calc(14px + env(safe-area-inset-top,0px)) 10px calc(14px + env(safe-area-inset-bottom,0px));}
+.edit-modal{position:fixed;inset:0;z-index:300;display:none;background:rgba(0,0,0,.55);overflow-y:auto;-webkit-overflow-scrolling:touch;padding:calc(14px + env(safe-area-inset-top,0px)) 10px calc(14px + env(safe-area-inset-bottom,0px));}
 .edit-modal.open{display:block;}
 .edit-modal-inner{background:var(--bg);border:1px solid var(--border);border-radius:16px;width:min(900px,96vw);margin:0 auto;box-shadow:0 24px 70px rgba(0,0,0,.45);padding:14px 16px 20px;}
 .edit-modal .box-editor .be-title{font-size:1rem;}
@@ -780,6 +780,7 @@ create policy "allow all" on cancionero_kv for all using (true) with check (true
   <div id="presentTopbar">
     <button class="present-close" id="presentClose">&#10005; Cerrar</button>
     <div id="presentCounter"></div>
+    <button class="zoom-btn" id="presentEditBtn" title="Editar esta canción">&#9998;&#65039; Editar</button>
     <button class="zoom-btn" id="presentGradosBtn">&#127932; Grados</button>
   </div>
   <button class="present-navbtn" id="presentPrev">&#8249;</button>
@@ -2298,6 +2299,15 @@ document.getElementById('presentGradosClose').addEventListener('click', ()=>{
   presentGradosPanel.classList.remove('open');
   presentOverlay.classList.remove('grados-open');
 });
+// Editar la canción que se está mostrando en vivo (abre el panel de edición
+// por encima; al guardar, la vista en vivo se actualiza sola).
+document.getElementById('presentEditBtn').addEventListener('click', ()=>{
+  const item = cart[presentIndex];
+  if(!item) return;
+  presentGradosPanel.classList.remove('open');
+  presentOverlay.classList.remove('grados-open');
+  enterBoxEdit(item.id, item.targetKey);
+});
 rootSelLive.addEventListener('change', ()=>{ renderLiveGrados(); rootSelLive.blur(); });
 document.getElementById('presentPrev').addEventListener('click', ()=> goToSlide(presentIndex-1));
 document.getElementById('presentNext').addEventListener('click', ()=> goToSlide(presentIndex+1));
@@ -3595,6 +3605,9 @@ function runLiveAction(id){
   else if(id === 'toneReset') resetLiveKey();
 }
 function pedalLiveKeydown(e){
+  // Si está abierto el panel de edición, no tocamos el modo vivo: Escape cierra
+  // solo el panel y las teclas/pedal no navegan mientras se edita.
+  if(document.getElementById('editModal').classList.contains('open')) return;
   if(e.key === 'Escape'){ presentOverlay.classList.remove('open'); exitFullscreenIfAny(); releaseWakeLock(); return; }
   const act = pedalActionFor(e);
   if(!act) return;
@@ -3749,6 +3762,12 @@ function secRowHtml(l,c,ly){
 }
 function openEditModal(){
   const m = document.getElementById('editModal');
+  // En modo vivo el overlay está en PANTALLA COMPLETA (Fullscreen API), que se
+  // dibuja por encima de todo sin importar el z-index. Para que el panel se vea,
+  // lo metemos DENTRO del elemento en pantalla completa mientras edita.
+  const fs = document.fullscreenElement || document.webkitFullscreenElement;
+  if(fs && fs.contains && !fs.contains(m)){ fs.appendChild(m); }
+  else if(!fs && m.parentElement !== document.body){ document.body.appendChild(m); }
   m.classList.add('open'); m.setAttribute('aria-hidden','false');
   m.scrollTop = 0;
   document.body.style.overflow = 'hidden'; // que no scrollee el fondo
@@ -3757,6 +3776,7 @@ function closeEditModal(){
   const m = document.getElementById('editModal');
   m.classList.remove('open'); m.setAttribute('aria-hidden','true');
   document.getElementById('editModalInner').innerHTML = '';
+  if(m.parentElement !== document.body){ document.body.appendChild(m); } // devolver a su lugar
   document.body.style.overflow = '';
 }
 function enterBoxEdit(id, key, boxEl){
@@ -3830,6 +3850,8 @@ function saveBoxEdit(boxEl){
   const item = cart.find(c=>c.id===id); if(item) item.targetKey = useKey;
   if(typeof closeEditModal==='function') closeEditModal();
   renderSongList(); renderCart();
+  // si estamos en modo vivo, refrescamos la cascada con los acordes nuevos
+  if(presentOverlay.classList.contains('open')) renderPresent();
   if(typeof toast==='function') toast('Canción guardada');
 }
 function ensureInCartAndEdit(id){
