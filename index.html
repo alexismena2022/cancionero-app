@@ -111,6 +111,16 @@ h2{font-size:1rem;color:var(--muted);margin:0 0 4px;font-weight:600;}
 .seq-empty,.seq-other{color:var(--muted);font-size:0.9rem;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px;text-align:center;line-height:1.5;}
 .seq-other a{color:var(--accent);font-weight:bold;}
 #seqRemove{flex:0 0 auto;}
+/* Selector de tonos disponibles */
+.seq-tones{margin:0 0 12px;}
+.seq-tones-label{font-size:0.82rem;color:var(--muted);margin:0 0 7px;}
+.seq-tone{display:inline-block;margin:0 6px 6px 0;padding:8px 14px;border-radius:20px;border:1px solid var(--border);background:var(--card);color:var(--ink);font-weight:bold;font-size:0.95rem;cursor:pointer;}
+.seq-tone.on{background:var(--accent);color:#fff;border-color:var(--accent);}
+.seq-addbox{margin-top:14px;border-top:1px solid var(--border);padding-top:10px;}
+.seq-addbox summary{cursor:pointer;color:var(--accent);font-weight:bold;font-size:0.9rem;}
+.seq-addrow{display:flex;align-items:center;gap:8px;margin:10px 0;}
+.seq-addbox select{padding:7px 9px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--ink);font-weight:bold;}
+.seq-addbox input{width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--ink);font-size:0.9rem;}
 #listMenu{position:fixed;z-index:200;background:var(--card,#fff);border:1px solid var(--border,#ccc);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.3);padding:6px;min-width:190px;max-height:60vh;overflow:auto;display:none;}
 #listMenu.open{display:block;}
 #listMenu button{display:block;width:100%;text-align:left;background:none;border:none;color:var(--ink,#222);padding:9px 10px;border-radius:6px;cursor:pointer;font-size:0.9rem;}
@@ -789,13 +799,22 @@ create policy "allow all" on cancionero_kv for all using (true) with check (true
     <div class="be-modal-head"><span class="be-modal-title">&#128266; Secuencia</span>
       <button type="button" class="seq-close" title="Cerrar">&times;</button></div>
     <div id="seqSongTitle" class="seq-song-title"></div>
+    <div id="seqTones" class="seq-tones"></div>
     <div id="seqPlayer" class="seq-player"></div>
-    <label for="seqUrlInput" style="display:block;margin:14px 0 4px;font-size:0.85rem;color:var(--muted);">Link de la secuencia (YouTube, Spotify, Drive o un .mp3)</label>
-    <input type="url" id="seqUrlInput" placeholder="pegá el link acá" spellcheck="false" autocomplete="off" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--ink);font-size:0.9rem;">
+    <details id="seqAddBox" class="seq-addbox">
+      <summary>&#10133; Agregar o cambiar una secuencia</summary>
+      <div class="seq-addrow">
+        <label>Tono:</label>
+        <select id="seqAddTone"></select>
+      </div>
+      <input type="url" id="seqUrlInput" placeholder="link (YouTube, Spotify, Drive o .mp3)" spellcheck="false" autocomplete="off">
+      <div class="be-actions" style="margin-top:10px;">
+        <button type="button" id="seqSave" class="be-save">&#128190; Guardar</button>
+        <button type="button" id="seqRemove" class="be-cancel">Quitar este tono</button>
+      </div>
+    </details>
     <div class="be-actions" style="margin-top:14px;">
-      <button type="button" id="seqSave" class="be-save">&#128190; Guardar</button>
-      <button type="button" id="seqRemove" class="be-cancel">Quitar</button>
-      <button type="button" class="seq-close be-cancel">Cerrar</button>
+      <button type="button" class="seq-close be-cancel" style="flex:1;">Cerrar</button>
     </div>
   </div>
 </div>
@@ -1422,7 +1441,7 @@ if(localStorage.getItem(PENDING_KEY) === null){
 function allSongs(){
   const builtinResolved = BUILTIN_SONGS.map(s=>{
     const ov = overrides[s.id];
-    if(ov) return {...s, title: ov.title||s.title, versions: ov.versions||s.versions, guitarVersions: ov.guitarVersions||s.guitarVersions||[], defaultKey: ov.defaultKey||s.defaultKey, seq: ov.seq||s.seq||'', edited: !!ov.versions};
+    if(ov) return {...s, title: ov.title||s.title, versions: ov.versions||s.versions, guitarVersions: ov.guitarVersions||s.guitarVersions||[], defaultKey: ov.defaultKey||s.defaultKey, seq: ov.seq||s.seq||'', seqByTone: ov.seqByTone||s.seqByTone||null, edited: !!ov.versions};
     return s;
   });
   return builtinResolved.concat(customSongs);
@@ -1445,7 +1464,7 @@ function renderSongList(){
     const checked = prevChecked.has(song.id) ? 'checked' : '';
     const delBtn = song.custom ? `<button class="del-custom" data-id="${song.id}" title="Eliminar esta canción">&#128465;&#65039;</button>` : '';
     const editBtn = `<button class="edit-song" data-id="${song.id}" title="Editar">&#9998;&#65039;</button>`;
-    const seqBtn = `<button class="seq-btn${song.seq?' has':''}" data-id="${song.id}" title="${song.seq?'Escuchar la secuencia':'Agregar secuencia (pista)'}">&#128266;</button>`;
+    const seqBtn = `<button class="seq-btn${songHasSeq(song)?' has':''}" data-id="${song.id}" title="${songHasSeq(song)?'Escuchar la secuencia':'Agregar secuencia (pista)'}">&#128266;</button>`;
     const listBtn = `<button class="addlist-btn" data-id="${song.id}" title="Agregar a lista">&#128221;</button>`;
     const restoreBtn = song.edited ? `<button class="restore-song" data-id="${song.id}" title="Volver a la original">&#8630;</button>` : '';
     const keyClass = multi?'multi':(song.custom?'custom':(song.edited?'edited':''));
@@ -1618,7 +1637,7 @@ function buildBoxHtml(item){
           <select class="keysel" data-id="${item.id}">${keyOptions}</select>
           <button class="defkey-btn" data-id="${item.id}" data-key="${item.targetKey}" title="Fijar este tono como el de siempre para esta canción">${song.defaultKey===item.targetKey?'&#9733;':'&#9734;'}</button>
           <button class="edit-song" data-id="${item.id}" data-key="${item.targetKey}" title="Editar este tono">&#9998;&#65039;</button>
-          <button class="seq-btn${song.seq?' has':''}" data-id="${item.id}" title="${song.seq?'Escuchar la secuencia':'Agregar secuencia (pista)'}">&#128266;</button>
+          <button class="seq-btn${songHasSeq(song)?' has':''}" data-id="${item.id}" title="${songHasSeq(song)?'Escuchar la secuencia':'Agregar secuencia (pista)'}">&#128266;</button>
           <button class="addlist-btn" data-id="${item.id}" data-key="${item.targetKey}" title="Agregar a lista">&#128221;</button>
           <button class="removebtn" data-id="${item.id}">&times;</button>
         </div>
@@ -3995,23 +4014,33 @@ function setDefaultKey(id, key){
 // ---------- Secuencias (pista/backing track por canción) ----------
 // Guarda un link por canción (YouTube, Spotify, Drive o un audio .mp3) y lo
 // reproduce en un panel, para escuchar la secuencia al armar la lista.
-function setSongSeq(id, url){
-  const song = findSong(id);
-  const clean = (url||'').trim();
+// Cada canción puede tener secuencias por tono: seqByTone = { "RE": url, "MI": url }
+// (también soporta el campo viejo seq = una sola). El 🔊 muestra los tonos
+// disponibles y al elegir uno suena.
+function songSeqMap(song){ return (song && song.seqByTone && typeof song.seqByTone==='object') ? song.seqByTone : {}; }
+function songSeqTones(song){ return Object.keys(songSeqMap(song)).sort((a,b)=>KEYS.indexOf(a)-KEYS.indexOf(b)); }
+function songHasSeq(song){ return !!(song && (songSeqTones(song).length || song.seq)); }
+
+function setSongSeqTone(id, tone, url){
+  const song = findSong(id); const clean = (url||'').trim();
+  const apply = (obj)=>{
+    obj.seqByTone = obj.seqByTone || {};
+    if(clean) obj.seqByTone[tone] = clean; else delete obj.seqByTone[tone];
+    if(Object.keys(obj.seqByTone).length===0) delete obj.seqByTone;
+  };
   if(song && song.custom){
-    const idx = customSongs.findIndex(s=>s.id===id);
-    if(idx>=0){ if(clean) customSongs[idx].seq = clean; else delete customSongs[idx].seq; saveCustom(); }
+    const i = customSongs.findIndex(s=>s.id===id);
+    if(i>=0){ apply(customSongs[i]); saveCustom(); }
   } else {
-    const ov = overrides[id] || {};
-    if(clean) ov.seq = clean; else delete ov.seq;
-    if(!ov.defaultKey && !ov.versions && !ov.title && !ov.seq) delete overrides[id]; else overrides[id] = ov;
+    const ov = overrides[id] || {}; apply(ov);
+    if(!ov.defaultKey && !ov.versions && !ov.title && !ov.seq && !ov.seqByTone) delete overrides[id]; else overrides[id] = ov;
     saveOverrides();
   }
   renderSongList(); renderCart();
 }
-function seqEmbedHtml(url){
+function seqAudioHtml(url){
   const u = (url||'').trim();
-  if(!u) return '';
+  if(!u) return '<div class="seq-empty">Elegí un tono para escuchar la secuencia.</div>';
   let m = u.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/);
   if(m) return '<iframe class="seq-frame" src="https://www.youtube-nocookie.com/embed/'+m[1]+'?autoplay=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>';
   m = u.match(/open\.spotify\.com\/(?:intl-[a-z-]+\/)?(track|album|playlist|episode|show)\/([A-Za-z0-9]+)/);
@@ -4021,18 +4050,45 @@ function seqEmbedHtml(url){
   if(/\.(mp3|wav|ogg|m4a|aac|flac)(\?.*)?$/i.test(u)) return '<audio class="seq-audio" controls autoplay preload="auto" src="'+escAttr(u)+'"></audio>';
   return '<div class="seq-other">No puedo reproducir este link acá adentro, pero lo podés abrir:<br><a href="'+escAttr(u)+'" target="_blank" rel="noopener">&#9205; Abrir la secuencia</a></div>';
 }
-let seqSongId = null;
-function renderSeqPlayer(url){
-  document.getElementById('seqPlayer').innerHTML = url ? seqEmbedHtml(url)
-    : '<div class="seq-empty">Pegá el link de la secuencia abajo (YouTube, Spotify, Drive o un .mp3) y tocá Guardar.</div>';
+let seqSongId = null, seqCurTone = null;
+function renderSeqTones(){
+  const song = findSong(seqSongId); const cont = document.getElementById('seqTones');
+  const tones = song ? songSeqTones(song) : [];
+  if(tones.length){
+    cont.innerHTML = '<div class="seq-tones-label">Secuencias disponibles &mdash; elegí el tono:</div>'
+      + tones.map(t=>`<button type="button" class="seq-tone${t===seqCurTone?' on':''}" data-tone="${t}">${t}</button>`).join('');
+  } else if(song && song.seq){
+    cont.innerHTML = '';
+  } else {
+    cont.innerHTML = '<div class="seq-empty">Esta canción todavía no tiene secuencias. Podés agregar una abajo.</div>';
+  }
+}
+function playSeqTone(tone){
+  const song = findSong(seqSongId); if(!song) return;
+  seqCurTone = tone;
+  const url = songSeqMap(song)[tone] || (tone==null ? song.seq : '');
+  document.getElementById('seqPlayer').innerHTML = seqAudioHtml(url);
+  renderSeqTones();
 }
 function openSeqModal(id){
   const song = findSong(id); if(!song) return;
-  seqSongId = id;
+  seqSongId = id; seqCurTone = null;
   document.getElementById('seqSongTitle').textContent = song.title;
-  document.getElementById('seqUrlInput').value = song.seq || '';
-  renderSeqPlayer(song.seq || '');
-  document.getElementById('seqRemove').style.display = song.seq ? '' : 'none';
+  const tones = songSeqTones(song);
+  const cartItem = cart.find(c=>c.id===id);
+  const sel = document.getElementById('seqAddTone');
+  if(sel) sel.innerHTML = KEYS.map(k=>`<option value="${k}" ${cartItem&&cartItem.targetKey===k?'selected':''}>${k}</option>`).join('');
+  document.getElementById('seqUrlInput').value = '';
+  renderSeqTones();
+  if(tones.length){
+    const def = (cartItem && songSeqMap(song)[cartItem.targetKey]) ? cartItem.targetKey : tones[0];
+    playSeqTone(def);
+  } else if(song.seq){
+    document.getElementById('seqPlayer').innerHTML = seqAudioHtml(song.seq);
+  } else {
+    document.getElementById('seqPlayer').innerHTML = '<div class="seq-empty">Esta canción todavía no tiene secuencias. Agregá una abajo.</div>';
+    const box = document.getElementById('seqAddBox'); if(box) box.open = true;
+  }
   const m = document.getElementById('seqModal');
   m.classList.add('open'); m.setAttribute('aria-hidden','false'); m.scrollTop = 0;
   document.body.style.overflow = 'hidden';
@@ -4040,28 +4096,32 @@ function openSeqModal(id){
 function closeSeqModal(){
   const m = document.getElementById('seqModal');
   m.classList.remove('open'); m.setAttribute('aria-hidden','true');
-  document.getElementById('seqPlayer').innerHTML = ''; // frena el audio/video
+  document.getElementById('seqPlayer').innerHTML = ''; // frena el audio
   document.body.style.overflow = '';
-  seqSongId = null;
+  seqSongId = null; seqCurTone = null;
 }
 document.getElementById('seqModal').addEventListener('click', (e)=>{
   if(e.target.id === 'seqModal' || e.target.closest('.seq-close')){ closeSeqModal(); return; }
+  const tb = e.target.closest('.seq-tone');
+  if(tb){ playSeqTone(tb.getAttribute('data-tone')); return; }
 });
 document.getElementById('seqSave').addEventListener('click', ()=>{
   if(!seqSongId) return;
+  const tone = document.getElementById('seqAddTone').value;
   const url = document.getElementById('seqUrlInput').value.trim();
-  setSongSeq(seqSongId, url);
-  renderSeqPlayer(url);
-  document.getElementById('seqRemove').style.display = url ? '' : 'none';
-  if(typeof toast==='function') toast(url ? 'Secuencia guardada' : 'Secuencia quitada');
+  if(!url){ if(typeof toast==='function') toast('Pegá un link primero'); return; }
+  setSongSeqTone(seqSongId, tone, url);
+  document.getElementById('seqUrlInput').value = '';
+  playSeqTone(tone);
+  if(typeof toast==='function') toast('Secuencia guardada en '+tone);
 });
 document.getElementById('seqRemove').addEventListener('click', ()=>{
   if(!seqSongId) return;
-  setSongSeq(seqSongId, '');
-  document.getElementById('seqUrlInput').value = '';
-  renderSeqPlayer('');
-  document.getElementById('seqRemove').style.display = 'none';
-  if(typeof toast==='function') toast('Secuencia quitada');
+  const tone = document.getElementById('seqAddTone').value;
+  setSongSeqTone(seqSongId, tone, '');
+  if(seqCurTone===tone){ document.getElementById('seqPlayer').innerHTML=''; seqCurTone=null; }
+  renderSeqTones();
+  if(typeof toast==='function') toast('Secuencia de '+tone+' quitada');
 });
 document.addEventListener('keydown', (e)=>{
   if(e.key==='Escape' && document.getElementById('seqModal').classList.contains('open')) closeSeqModal();
