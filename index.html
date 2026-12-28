@@ -99,6 +99,18 @@ h2{font-size:1rem;color:var(--muted);margin:0 0 4px;font-weight:600;}
 .edit-modal .be-actions{position:sticky;bottom:0;background:var(--bg);padding:12px 0 2px;margin-top:14px;border-top:1px solid var(--border);}
 .edit-modal .be-save{flex:1;font-size:1rem;padding:12px;}
 .edit-modal .be-cancel{flex:1;font-size:1rem;padding:12px;}
+/* Botón de secuencia (pista) en cada canción */
+.seq-btn{background:none;border:none;cursor:pointer;font-size:1.05rem;padding:0 3px;filter:grayscale(1);opacity:.45;}
+.seq-btn.has{filter:none;opacity:1;}
+/* Reproductor de secuencia */
+.seq-song-title{font-weight:bold;color:var(--ink);margin:2px 0 10px;font-size:1rem;}
+.seq-player{min-height:60px;}
+.seq-frame{width:100%;aspect-ratio:16/9;border:none;border-radius:10px;background:#000;}
+.seq-frame-spotify{aspect-ratio:auto;height:152px;}
+.seq-audio{width:100%;margin:6px 0;}
+.seq-empty,.seq-other{color:var(--muted);font-size:0.9rem;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px;text-align:center;line-height:1.5;}
+.seq-other a{color:var(--accent);font-weight:bold;}
+#seqRemove{flex:0 0 auto;}
 #listMenu{position:fixed;z-index:200;background:var(--card,#fff);border:1px solid var(--border,#ccc);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.3);padding:6px;min-width:190px;max-height:60vh;overflow:auto;display:none;}
 #listMenu.open{display:block;}
 #listMenu button{display:block;width:100%;text-align:left;background:none;border:none;color:var(--ink,#222);padding:9px 10px;border-radius:6px;cursor:pointer;font-size:0.9rem;}
@@ -772,6 +784,22 @@ create policy "allow all" on cancionero_kv for all using (true) with check (true
   <div id="editModalInner" class="edit-modal-inner" role="dialog" aria-modal="true"></div>
 </div>
 
+<div id="seqModal" class="edit-modal" aria-hidden="true">
+  <div class="edit-modal-inner" role="dialog" aria-modal="true">
+    <div class="be-modal-head"><span class="be-modal-title">&#128266; Secuencia</span>
+      <button type="button" class="seq-close" title="Cerrar">&times;</button></div>
+    <div id="seqSongTitle" class="seq-song-title"></div>
+    <div id="seqPlayer" class="seq-player"></div>
+    <label for="seqUrlInput" style="display:block;margin:14px 0 4px;font-size:0.85rem;color:var(--muted);">Link de la secuencia (YouTube, Spotify, Drive o un .mp3)</label>
+    <input type="url" id="seqUrlInput" placeholder="pegá el link acá" spellcheck="false" autocomplete="off" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--ink);font-size:0.9rem;">
+    <div class="be-actions" style="margin-top:14px;">
+      <button type="button" id="seqSave" class="be-save">&#128190; Guardar</button>
+      <button type="button" id="seqRemove" class="be-cancel">Quitar</button>
+      <button type="button" class="seq-close be-cancel">Cerrar</button>
+    </div>
+  </div>
+</div>
+
 <div id="overlay">
   <span class="closebtn" onclick="closeOverlay()">&times;</span>
   <img id="overlay-img" src="" alt="">
@@ -1394,7 +1422,7 @@ if(localStorage.getItem(PENDING_KEY) === null){
 function allSongs(){
   const builtinResolved = BUILTIN_SONGS.map(s=>{
     const ov = overrides[s.id];
-    if(ov) return {...s, title: ov.title||s.title, versions: ov.versions||s.versions, guitarVersions: ov.guitarVersions||s.guitarVersions||[], defaultKey: ov.defaultKey||s.defaultKey, edited: !!ov.versions};
+    if(ov) return {...s, title: ov.title||s.title, versions: ov.versions||s.versions, guitarVersions: ov.guitarVersions||s.guitarVersions||[], defaultKey: ov.defaultKey||s.defaultKey, seq: ov.seq||s.seq||'', edited: !!ov.versions};
     return s;
   });
   return builtinResolved.concat(customSongs);
@@ -1417,6 +1445,7 @@ function renderSongList(){
     const checked = prevChecked.has(song.id) ? 'checked' : '';
     const delBtn = song.custom ? `<button class="del-custom" data-id="${song.id}" title="Eliminar esta canción">&#128465;&#65039;</button>` : '';
     const editBtn = `<button class="edit-song" data-id="${song.id}" title="Editar">&#9998;&#65039;</button>`;
+    const seqBtn = `<button class="seq-btn${song.seq?' has':''}" data-id="${song.id}" title="${song.seq?'Escuchar la secuencia':'Agregar secuencia (pista)'}">&#128266;</button>`;
     const listBtn = `<button class="addlist-btn" data-id="${song.id}" title="Agregar a lista">&#128221;</button>`;
     const restoreBtn = song.edited ? `<button class="restore-song" data-id="${song.id}" title="Volver a la original">&#8630;</button>` : '';
     const keyClass = multi?'multi':(song.custom?'custom':(song.edited?'edited':''));
@@ -1426,6 +1455,7 @@ function renderSongList(){
         <span class="song-title">${song.title}</span>
         <span class="song-key ${keyClass}">${keys}${song.edited?' &middot; editada':''}</span>
         ${editBtn}
+        ${seqBtn}
         ${listBtn}
         ${restoreBtn}
         ${delBtn}
@@ -1588,6 +1618,7 @@ function buildBoxHtml(item){
           <select class="keysel" data-id="${item.id}">${keyOptions}</select>
           <button class="defkey-btn" data-id="${item.id}" data-key="${item.targetKey}" title="Fijar este tono como el de siempre para esta canción">${song.defaultKey===item.targetKey?'&#9733;':'&#9734;'}</button>
           <button class="edit-song" data-id="${item.id}" data-key="${item.targetKey}" title="Editar este tono">&#9998;&#65039;</button>
+          <button class="seq-btn${song.seq?' has':''}" data-id="${item.id}" title="${song.seq?'Escuchar la secuencia':'Agregar secuencia (pista)'}">&#128266;</button>
           <button class="addlist-btn" data-id="${item.id}" data-key="${item.targetKey}" title="Agregar a lista">&#128221;</button>
           <button class="removebtn" data-id="${item.id}">&times;</button>
         </div>
@@ -3954,13 +3985,91 @@ function setDefaultKey(id, key){
   } else {
     const ov = overrides[id] || {};
     if(newKey) ov.defaultKey = newKey; else delete ov.defaultKey;
-    if(!ov.defaultKey && !ov.versions && !ov.title) delete overrides[id]; else overrides[id] = ov;
+    if(!ov.defaultKey && !ov.versions && !ov.title && !ov.seq) delete overrides[id]; else overrides[id] = ov;
     saveOverrides();
   }
   if(typeof toast==='function') toast(newKey ? ('Tono por defecto: '+newKey) : 'Tono por defecto quitado');
   renderCart();
 }
+
+// ---------- Secuencias (pista/backing track por canción) ----------
+// Guarda un link por canción (YouTube, Spotify, Drive o un audio .mp3) y lo
+// reproduce en un panel, para escuchar la secuencia al armar la lista.
+function setSongSeq(id, url){
+  const song = findSong(id);
+  const clean = (url||'').trim();
+  if(song && song.custom){
+    const idx = customSongs.findIndex(s=>s.id===id);
+    if(idx>=0){ if(clean) customSongs[idx].seq = clean; else delete customSongs[idx].seq; saveCustom(); }
+  } else {
+    const ov = overrides[id] || {};
+    if(clean) ov.seq = clean; else delete ov.seq;
+    if(!ov.defaultKey && !ov.versions && !ov.title && !ov.seq) delete overrides[id]; else overrides[id] = ov;
+    saveOverrides();
+  }
+  renderSongList(); renderCart();
+}
+function seqEmbedHtml(url){
+  const u = (url||'').trim();
+  if(!u) return '';
+  let m = u.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/);
+  if(m) return '<iframe class="seq-frame" src="https://www.youtube-nocookie.com/embed/'+m[1]+'?autoplay=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>';
+  m = u.match(/open\.spotify\.com\/(?:intl-[a-z-]+\/)?(track|album|playlist|episode|show)\/([A-Za-z0-9]+)/);
+  if(m) return '<iframe class="seq-frame seq-frame-spotify" src="https://open.spotify.com/embed/'+m[1]+'/'+m[2]+'" allow="autoplay; encrypted-media; clipboard-write" allowfullscreen></iframe>';
+  m = u.match(/drive\.google\.com\/file\/d\/([A-Za-z0-9_-]+)/);
+  if(m) return '<iframe class="seq-frame" src="https://drive.google.com/file/d/'+m[1]+'/preview" allow="autoplay" allowfullscreen></iframe>';
+  if(/\.(mp3|wav|ogg|m4a|aac|flac)(\?.*)?$/i.test(u)) return '<audio class="seq-audio" controls autoplay preload="auto" src="'+escAttr(u)+'"></audio>';
+  return '<div class="seq-other">No puedo reproducir este link acá adentro, pero lo podés abrir:<br><a href="'+escAttr(u)+'" target="_blank" rel="noopener">&#9205; Abrir la secuencia</a></div>';
+}
+let seqSongId = null;
+function renderSeqPlayer(url){
+  document.getElementById('seqPlayer').innerHTML = url ? seqEmbedHtml(url)
+    : '<div class="seq-empty">Pegá el link de la secuencia abajo (YouTube, Spotify, Drive o un .mp3) y tocá Guardar.</div>';
+}
+function openSeqModal(id){
+  const song = findSong(id); if(!song) return;
+  seqSongId = id;
+  document.getElementById('seqSongTitle').textContent = song.title;
+  document.getElementById('seqUrlInput').value = song.seq || '';
+  renderSeqPlayer(song.seq || '');
+  document.getElementById('seqRemove').style.display = song.seq ? '' : 'none';
+  const m = document.getElementById('seqModal');
+  m.classList.add('open'); m.setAttribute('aria-hidden','false'); m.scrollTop = 0;
+  document.body.style.overflow = 'hidden';
+}
+function closeSeqModal(){
+  const m = document.getElementById('seqModal');
+  m.classList.remove('open'); m.setAttribute('aria-hidden','true');
+  document.getElementById('seqPlayer').innerHTML = ''; // frena el audio/video
+  document.body.style.overflow = '';
+  seqSongId = null;
+}
+document.getElementById('seqModal').addEventListener('click', (e)=>{
+  if(e.target.id === 'seqModal' || e.target.closest('.seq-close')){ closeSeqModal(); return; }
+});
+document.getElementById('seqSave').addEventListener('click', ()=>{
+  if(!seqSongId) return;
+  const url = document.getElementById('seqUrlInput').value.trim();
+  setSongSeq(seqSongId, url);
+  renderSeqPlayer(url);
+  document.getElementById('seqRemove').style.display = url ? '' : 'none';
+  if(typeof toast==='function') toast(url ? 'Secuencia guardada' : 'Secuencia quitada');
+});
+document.getElementById('seqRemove').addEventListener('click', ()=>{
+  if(!seqSongId) return;
+  setSongSeq(seqSongId, '');
+  document.getElementById('seqUrlInput').value = '';
+  renderSeqPlayer('');
+  document.getElementById('seqRemove').style.display = 'none';
+  if(typeof toast==='function') toast('Secuencia quitada');
+});
+document.addEventListener('keydown', (e)=>{
+  if(e.key==='Escape' && document.getElementById('seqModal').classList.contains('open')) closeSeqModal();
+});
+
 document.addEventListener('click', (e)=>{
+  const seqBtn = e.target.closest('.seq-btn');
+  if(seqBtn){ e.preventDefault(); openSeqModal(seqBtn.getAttribute('data-id')); return; }
   const defBtn = e.target.closest('.defkey-btn');
   if(defBtn){ e.preventDefault(); setDefaultKey(defBtn.getAttribute('data-id'), defBtn.getAttribute('data-key')); return; }
   const addBtn = e.target.closest('.addlist-btn');
