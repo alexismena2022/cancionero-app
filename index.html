@@ -110,7 +110,6 @@ h2{font-size:1rem;color:var(--muted);margin:0 0 4px;font-weight:600;}
 .seq-audio{width:100%;margin:6px 0;}
 .seq-empty,.seq-other{color:var(--muted);font-size:0.9rem;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px;text-align:center;line-height:1.5;}
 .seq-other a{color:var(--accent);font-weight:bold;}
-#seqRemove{flex:0 0 auto;}
 /* Selector de tonos disponibles */
 .seq-tones{margin:0 0 12px;}
 .seq-tones-label{font-size:0.82rem;color:var(--muted);margin:0 0 7px;}
@@ -801,18 +800,6 @@ create policy "allow all" on cancionero_kv for all using (true) with check (true
     <div id="seqSongTitle" class="seq-song-title"></div>
     <div id="seqTones" class="seq-tones"></div>
     <div id="seqPlayer" class="seq-player"></div>
-    <details id="seqAddBox" class="seq-addbox">
-      <summary>&#10133; Agregar o cambiar una secuencia</summary>
-      <div class="seq-addrow">
-        <label>Tono:</label>
-        <select id="seqAddTone"></select>
-      </div>
-      <input type="url" id="seqUrlInput" placeholder="link (YouTube, Spotify, Drive o .mp3)" spellcheck="false" autocomplete="off">
-      <div class="be-actions" style="margin-top:10px;">
-        <button type="button" id="seqSave" class="be-save">&#128190; Guardar</button>
-        <button type="button" id="seqRemove" class="be-cancel">Quitar este tono</button>
-      </div>
-    </details>
     <div class="be-actions" style="margin-top:14px;">
       <button type="button" class="seq-close be-cancel" style="flex:1;">Cerrar</button>
     </div>
@@ -4076,9 +4063,6 @@ function openSeqModal(id){
   document.getElementById('seqSongTitle').textContent = song.title;
   const tones = songSeqTones(song);
   const cartItem = cart.find(c=>c.id===id);
-  const sel = document.getElementById('seqAddTone');
-  if(sel) sel.innerHTML = KEYS.map(k=>`<option value="${k}" ${cartItem&&cartItem.targetKey===k?'selected':''}>${k}</option>`).join('');
-  document.getElementById('seqUrlInput').value = '';
   renderSeqTones();
   if(tones.length){
     const def = (cartItem && songSeqMap(song)[cartItem.targetKey]) ? cartItem.targetKey : tones[0];
@@ -4086,8 +4070,7 @@ function openSeqModal(id){
   } else if(song.seq){
     document.getElementById('seqPlayer').innerHTML = seqAudioHtml(song.seq);
   } else {
-    document.getElementById('seqPlayer').innerHTML = '<div class="seq-empty">Esta canción todavía no tiene secuencias. Agregá una abajo.</div>';
-    const box = document.getElementById('seqAddBox'); if(box) box.open = true;
+    document.getElementById('seqPlayer').innerHTML = '<div class="seq-empty">Esta canción todavía no tiene secuencias.</div>';
   }
   const m = document.getElementById('seqModal');
   m.classList.add('open'); m.setAttribute('aria-hidden','false'); m.scrollTop = 0;
@@ -4104,24 +4087,6 @@ document.getElementById('seqModal').addEventListener('click', (e)=>{
   if(e.target.id === 'seqModal' || e.target.closest('.seq-close')){ closeSeqModal(); return; }
   const tb = e.target.closest('.seq-tone');
   if(tb){ playSeqTone(tb.getAttribute('data-tone')); return; }
-});
-document.getElementById('seqSave').addEventListener('click', ()=>{
-  if(!seqSongId) return;
-  const tone = document.getElementById('seqAddTone').value;
-  const url = document.getElementById('seqUrlInput').value.trim();
-  if(!url){ if(typeof toast==='function') toast('Pegá un link primero'); return; }
-  setSongSeqTone(seqSongId, tone, url);
-  document.getElementById('seqUrlInput').value = '';
-  playSeqTone(tone);
-  if(typeof toast==='function') toast('Secuencia guardada en '+tone);
-});
-document.getElementById('seqRemove').addEventListener('click', ()=>{
-  if(!seqSongId) return;
-  const tone = document.getElementById('seqAddTone').value;
-  setSongSeqTone(seqSongId, tone, '');
-  if(seqCurTone===tone){ document.getElementById('seqPlayer').innerHTML=''; seqCurTone=null; }
-  renderSeqTones();
-  if(typeof toast==='function') toast('Secuencia de '+tone+' quitada');
 });
 document.addEventListener('keydown', (e)=>{
   if(e.key==='Escape' && document.getElementById('seqModal').classList.contains('open')) closeSeqModal();
