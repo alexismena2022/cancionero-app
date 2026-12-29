@@ -111,10 +111,13 @@ h2{font-size:1rem;color:var(--muted);margin:0 0 4px;font-weight:600;}
 .seq-empty,.seq-other{color:var(--muted);font-size:0.9rem;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px;text-align:center;line-height:1.5;}
 .seq-other a{color:var(--accent);font-weight:bold;}
 #seqEditWrap{margin-top:14px;border-top:1px solid var(--border);padding-top:12px;}
-#seqEditBtn{width:100%;padding:11px;font-size:0.95rem;}
-#seqEditor .box-editor{margin-top:12px;}
-#seqEditor .be-actions{position:static;background:none;border-top:none;padding:0;margin-top:12px;}
-#seqEditor .be-title{width:100%;}
+.seq-ed-hint{font-size:0.82rem;color:var(--muted);margin-bottom:10px;}
+.seq-ed-line{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;padding:5px 0;border-bottom:1px dashed var(--border);}
+.seq-ed-line .section-label{font-weight:bold;font-size:0.9rem;}
+.seq-ed-line .lyric{color:var(--muted);font-style:italic;font-size:0.9rem;}
+.seq-ed-chords{flex:1 1 140px;min-width:120px;font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:bold;letter-spacing:.5px;color:var(--accent);background:var(--card,#fff);border:1px solid var(--border);border-radius:7px;padding:6px 8px;font-size:0.95rem;text-transform:uppercase;}
+.seq-ed-chords:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 2px rgba(124,58,237,.2);}
+.seq-ed-save{width:100%;margin-top:14px;}
 /* Selector de tonos disponibles */
 .seq-tones{margin:0 0 12px;}
 .seq-tones-label{font-size:0.82rem;color:var(--muted);margin:0 0 7px;}
@@ -806,7 +809,6 @@ create policy "allow all" on cancionero_kv for all using (true) with check (true
     <div id="seqTones" class="seq-tones"></div>
     <div id="seqPlayer" class="seq-player"></div>
     <div id="seqEditWrap">
-      <button type="button" id="seqEditBtn" class="smallbtn">&#9998;&#65039; Editar acordes mientras suena</button>
       <div id="seqEditor"></div>
     </div>
     <div class="be-actions" style="margin-top:14px;">
@@ -4065,6 +4067,7 @@ function playSeqTone(tone){
   const url = songSeqMap(song)[tone] || (tone==null ? song.seq : '');
   document.getElementById('seqPlayer').innerHTML = seqAudioHtml(url);
   renderSeqTones();
+  renderSeqSong(); // al elegir el tono ya trae la cancion (notas editables) en ese tono
 }
 function openSeqModal(id){
   const song = findSong(id); if(!song) return;
@@ -4079,8 +4082,10 @@ function openSeqModal(id){
     playSeqTone(def);
   } else if(song.seq){
     document.getElementById('seqPlayer').innerHTML = seqAudioHtml(song.seq);
+    renderSeqSong();
   } else {
     document.getElementById('seqPlayer').innerHTML = '<div class="seq-empty">Esta canción todavía no tiene secuencias.</div>';
+    closeSeqEditor();
   }
   const m = document.getElementById('seqModal');
   m.classList.add('open'); m.setAttribute('aria-hidden','false'); m.scrollTop = 0;
@@ -4094,47 +4099,69 @@ function closeSeqModal(){
   document.body.style.overflow = '';
   seqSongId = null; seqCurTone = null;
 }
-// Editor de acordes embebido en el panel de Secuencia: deja corregir las notas
-// mientras suena la secuencia, sin cortar el audio.
-function openSeqEditor(){
-  const song = findSong(seqSongId); if(!song) return;
+// Canción embebida en el panel de Secuencia: se ve igual que la previsualización
+// (líneas compactas) pero con las NOTAS editables inline, para corregir sobre la
+// marcha sin cortar ni cerrar la secuencia.
+function renderSeqSong(){
+  const ed = document.getElementById('seqEditor'); if(!ed) return;
+  const song = findSong(seqSongId);
+  if(!song){ ed.innerHTML=''; return; }
   const isGuitar = currentNotationMode==='guitarra';
   const useKey = KEYS.includes(seqCurTone) ? seqCurTone : (song.versions[0] ? song.versions[0].key : 'DO');
   const resolved = isGuitar ? resolveGuitarVersion(song, useKey) : resolveVersion(song, useKey);
-  const rows = resolved.sections.map(s=>secRowHtml(s[0], s[1], s[2])).join('');
-  const keyOpts = KEYS.map(k=>'<option '+(k===useKey?'selected':'')+'>'+k+'</option>').join('');
-  document.getElementById('seqEditor').innerHTML =
-    '<div class="box-editor" data-id="'+escAttr(seqSongId)+'" data-edit-guitar="'+(isGuitar?'1':'')+'">'+
-      '<input type="text" class="be-title" value="'+escAttr(song.title)+'" placeholder="Título">'+
-      '<div class="be-keyrow">Tono: <select class="be-key">'+keyOpts+'</select> <span class="be-hint">corregí los acordes; la letra va aparte</span></div>'+
-      '<button type="button" class="smallbtn be-add-top">&#10133; Insertar al inicio</button>'+
-      '<div class="be-sections">'+rows+'</div>'+
-      '<button type="button" class="smallbtn be-add">&#10133; Agregar línea</button>'+
-      '<div class="be-actions"><button type="button" class="be-save">&#128190; Guardar</button>'+
-        '<button type="button" class="be-cancel">Cerrar edición</button></div>'+
+  const lines = resolved.sections.map((sec,i)=>{
+    const [label, chords, lyric] = sec;
+    return '<div class="seq-ed-line" data-i="'+i+'" data-label="'+escAttr(label||'')+'" data-lyric="'+escAttr(lyric||'')+'">'+
+      (label? '<span class="section-label'+(isChorusLabel(label)?' is-coro':'')+'">'+escAttr(label)+':</span>' : '')+
+      '<input class="seq-ed-chords" value="'+escAttr(chords||'')+'" spellcheck="false" autocapitalize="characters" autocomplete="off">'+
+      (lyric? '<span class="lyric">"'+escAttr(lyric)+'"</span>' : '')+
     '</div>';
-  const b = document.getElementById('seqEditBtn'); if(b) b.style.display='none';
-  growAllChords(document.getElementById('seqEditor'));
+  }).join('');
+  ed.innerHTML =
+    '<div class="seq-ed" data-id="'+escAttr(seqSongId)+'" data-edit-guitar="'+(isGuitar?'1':'')+'" data-key="'+escAttr(useKey)+'">'+
+      '<div class="seq-ed-hint">&#9998;&#65039; Tocá una línea de notas para corregirla (tono '+escAttr(useKey)+')</div>'+
+      lines+
+      '<button type="button" class="be-save seq-ed-save">&#128190; Guardar cambios</button>'+
+    '</div>';
 }
 function closeSeqEditor(){
   const ed = document.getElementById('seqEditor'); if(ed) ed.innerHTML='';
-  const b = document.getElementById('seqEditBtn'); if(b) b.style.display='';
+}
+function saveSeqSong(){
+  const box = document.querySelector('#seqEditor .seq-ed'); if(!box) return;
+  const id = box.getAttribute('data-id');
+  const isGuitar = box.getAttribute('data-edit-guitar')==='1';
+  const useKey = box.getAttribute('data-key');
+  const sections = [];
+  box.querySelectorAll('.seq-ed-line').forEach(l=>{
+    const label = l.getAttribute('data-label')||'';
+    const chords = normalizeChordLine((l.querySelector('.seq-ed-chords').value||'').replace(/\n/g,' ').trim());
+    const lyric = l.getAttribute('data-lyric')||'';
+    if(chords) sections.push([label, chords, lyric || null]);
+  });
+  if(!sections.length){ alert('Dejá al menos una línea con notas.'); return; }
+  const target = findSong(id); if(!target) return;
+  const updatedVersions = isGuitar ? target.versions : upsertVersion(target.versions, useKey, sections);
+  const updatedGuitar = isGuitar ? upsertVersion(target.guitarVersions||[], useKey, sections) : (target.guitarVersions||[]);
+  if(target.custom){
+    const idx = customSongs.findIndex(s=>s.id===id);
+    customSongs[idx] = Object.assign({}, customSongs[idx], {versions:updatedVersions, guitarVersions:updatedGuitar});
+    saveCustom();
+  } else {
+    overrides[id] = Object.assign({}, overrides[id]||{}, {versions:updatedVersions, guitarVersions:updatedGuitar});
+    saveOverrides();
+  }
+  const item = cart.find(c=>c.id===id); if(item) item.targetKey = useKey;
+  renderSongList(); renderCart();
+  if(presentOverlay.classList.contains('open')) renderPresent();
+  if(typeof toast==='function') toast('Notas guardadas');
+  document.body.style.overflow='hidden';
 }
 document.getElementById('seqModal').addEventListener('click', (e)=>{
   if(e.target.id === 'seqModal' || e.target.closest('.seq-close')){ closeSeqModal(); return; }
   const tb = e.target.closest('.seq-tone');
   if(tb){ playSeqTone(tb.getAttribute('data-tone')); return; }
-  // --- editor de acordes embebido (sin cortar el audio) ---
-  if(e.target.closest('#seqEditBtn')){ openSeqEditor(); return; }
-  const sbox = document.getElementById('seqEditor').querySelector('.box-editor');
-  if(sbox){
-    if(e.target.closest('.be-add-top')){ sbox.querySelector('.be-sections').insertAdjacentHTML('afterbegin', secRowHtml('','','')); return; }
-    if(e.target.closest('.be-add')){ sbox.querySelector('.be-sections').insertAdjacentHTML('beforeend', secRowHtml('','','')); return; }
-    if(e.target.closest('.sec-ins')){ e.target.closest('.sec-row').insertAdjacentHTML('afterend', secRowHtml('','','')); return; }
-    if(e.target.closest('.sec-del')){ const rows=sbox.querySelectorAll('.be-sections .sec-row'); if(rows.length>1) e.target.closest('.sec-row').remove(); return; }
-    if(e.target.closest('.be-cancel')){ closeSeqEditor(); return; }
-    if(e.target.closest('.be-save')){ saveBoxEdit(sbox); document.body.style.overflow='hidden'; return; }
-  }
+  if(e.target.closest('.seq-ed-save')){ saveSeqSong(); return; }
 });
 document.addEventListener('keydown', (e)=>{
   if(e.key==='Escape' && document.getElementById('seqModal').classList.contains('open')) closeSeqModal();
