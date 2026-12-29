@@ -3856,7 +3856,7 @@ function enterBoxEdit(id, key, boxEl){
   const isGuitar = currentNotationMode==='guitarra';
   const useKey = KEYS.includes(key) ? key : song.versions[0].key;
   const resolved = isGuitar ? resolveGuitarVersion(song, useKey) : resolveVersion(song, useKey);
-  const rows = resolved.sections.map(sec=>secRowHtml(sec[0], sec[1], sec[2])).join('');
+  const rows = resolved.sections.map(sec=>seqLineHtml(sec[0], sec[1], sec[2])).join('');
   const keyOpts = KEYS.map(k=>'<option '+(k===useKey?'selected':'')+'>'+k+'</option>').join('');
   const inner = document.getElementById('editModalInner');
   inner.innerHTML =
@@ -3865,15 +3865,14 @@ function enterBoxEdit(id, key, boxEl){
         '<button type="button" class="be-close" title="Cerrar">&times;</button></div>'+
       '<input type="text" class="be-title" value="'+escAttr(song.title)+'" placeholder="Título">'+
       '<div class="be-keyrow">Tono: <select class="be-key">'+keyOpts+'</select>'+
-        '<span class="be-hint">acordes SIN letra; la letra va aparte</span></div>'+
-      '<button type="button" class="smallbtn be-add-top">&#10133; Insertar al inicio</button>'+
+        '<span class="be-hint">tocá las notas para corregirlas; +/&times; para líneas</span></div>'+
+      '<button type="button" class="smallbtn be-add-top">&#10133; Agregar línea al inicio</button>'+
       '<div class="be-sections">'+rows+'</div>'+
-      '<button type="button" class="smallbtn be-add">&#10133; Agregar línea</button>'+
+      '<button type="button" class="smallbtn be-add">&#10133; Agregar línea al final</button>'+
       '<div class="be-actions"><button type="button" class="be-save">&#128190; Guardar</button>'+
         '<button type="button" class="be-cancel">Cancelar</button></div>'+
     '</div>';
   openEditModal();
-  growAllChords(inner);
 }
 // Manejo de clicks del editor (ahora vive en el panel superpuesto)
 document.getElementById('editModal').addEventListener('click', (e)=>{
@@ -3881,13 +3880,13 @@ document.getElementById('editModal').addEventListener('click', (e)=>{
   const box = document.getElementById('editModalInner').querySelector('.box-editor');
   if(!box) return;
   if(e.target.closest('.be-close') || e.target.closest('.be-cancel')){ closeEditModal(); return; }
-  if(e.target.closest('.be-add-top')){ box.querySelector('.be-sections').insertAdjacentHTML('afterbegin', secRowHtml('','','')); return; }
-  if(e.target.closest('.be-add')){ box.querySelector('.be-sections').insertAdjacentHTML('beforeend', secRowHtml('','','')); return; }
+  if(e.target.closest('.be-add-top')){ box.querySelector('.be-sections').insertAdjacentHTML('afterbegin', seqNewLineHtml()); return; }
+  if(e.target.closest('.be-add')){ box.querySelector('.be-sections').insertAdjacentHTML('beforeend', seqNewLineHtml()); return; }
   if(e.target.closest('.be-save')){ saveBoxEdit(box); return; }
-  if(e.target.closest('.sec-ins')){ e.target.closest('.sec-row').insertAdjacentHTML('afterend', secRowHtml('','','')); return; }
-  if(e.target.closest('.sec-del')){
-    const rows = box.querySelectorAll('.be-sections .sec-row');
-    if(rows.length>1) e.target.closest('.sec-row').remove();
+  if(e.target.closest('.seq-ed-ins')){ e.target.closest('.seq-ed-line').insertAdjacentHTML('afterend', seqNewLineHtml()); return; }
+  if(e.target.closest('.seq-ed-del')){
+    const rows = box.querySelectorAll('.be-sections .seq-ed-line');
+    if(rows.length>1) e.target.closest('.seq-ed-line').remove();
     return;
   }
 });
@@ -3900,13 +3899,7 @@ function saveBoxEdit(boxEl){
   const title = boxEl.querySelector('.be-title').value.trim();
   if(!title){ alert('Ponele un título a la canción.'); return; }
   const useKey = boxEl.querySelector('.be-key').value;
-  const sections = [];
-  boxEl.querySelectorAll('.be-sections .sec-row').forEach(row=>{
-    const label = row.querySelector('.sec-label').value.trim();
-    const chords = normalizeChordLine(row.querySelector('.sec-chords').value.replace(/\n/g,' ').trim());
-    const lyric = row.querySelector('.sec-lyric').value.trim();
-    if(chords) sections.push([label, chords, lyric || null]);
-  });
+  const sections = readEdLines(boxEl.querySelector('.be-sections'));
   if(!sections.length){ alert('Agregá al menos una línea de acordes.'); return; }
   const target = findSong(id); if(!target) return;
   const updatedVersions = isGuitar ? target.versions : upsertVersion(target.versions, useKey, sections);
@@ -4123,10 +4116,26 @@ function renderSeqSong(){
   ed.innerHTML =
     '<div class="seq-ed" data-id="'+escAttr(seqSongId)+'" data-edit-guitar="'+(isGuitar?'1':'')+'" data-key="'+escAttr(useKey)+'">'+
       '<div class="seq-ed-hint">&#9998;&#65039; Tocá una línea de notas para corregirla, o usá &#10133;/&times; para poner o sacar líneas (tono '+escAttr(useKey)+')</div>'+
+      '<button type="button" class="smallbtn seq-ed-add-top">&#10133; Agregar línea al inicio</button>'+
       lines+
       '<button type="button" class="smallbtn seq-ed-add">&#10133; Agregar línea al final</button>'+
       '<button type="button" class="be-save seq-ed-save">&#128190; Guardar cambios</button>'+
     '</div>';
+}
+// Lee las líneas de edición inline (contenteditable) de un contenedor y devuelve
+// las secciones [label, chords, lyric]. Lo usan tanto el panel de Secuencia como
+// el editor principal de la canción.
+function readEdLines(container){
+  const sections = [];
+  container.querySelectorAll('.seq-ed-line').forEach(l=>{
+    const labEl = l.querySelector('.seq-ed-label');
+    const lyrEl = l.querySelector('.seq-ed-lyric');
+    const label = (labEl ? labEl.textContent : (l.getAttribute('data-label')||'')).trim();
+    const chords = normalizeChordLine((l.querySelector('.seq-ed-chords').textContent||'').replace(/\n/g,' ').replace(/\s+/g,' ').trim());
+    const lyric = (lyrEl ? lyrEl.textContent : (l.getAttribute('data-lyric')||'')).replace(/^"|"$/g,'').trim();
+    if(chords) sections.push([label, chords, lyric || null]);
+  });
+  return sections;
 }
 function seqLineBtns(){
   return '<span class="seq-ed-btns" contenteditable="false">'+
@@ -4158,15 +4167,7 @@ function saveSeqSong(){
   const id = box.getAttribute('data-id');
   const isGuitar = box.getAttribute('data-edit-guitar')==='1';
   const useKey = box.getAttribute('data-key');
-  const sections = [];
-  box.querySelectorAll('.seq-ed-line').forEach(l=>{
-    const labEl = l.querySelector('.seq-ed-label');
-    const lyrEl = l.querySelector('.seq-ed-lyric');
-    const label = (labEl ? labEl.textContent : (l.getAttribute('data-label')||'')).trim();
-    const chords = normalizeChordLine((l.querySelector('.seq-ed-chords').textContent||'').replace(/\n/g,' ').replace(/\s+/g,' ').trim());
-    const lyric = (lyrEl ? lyrEl.textContent : (l.getAttribute('data-lyric')||'')).replace(/^"|"$/g,'').trim();
-    if(chords) sections.push([label, chords, lyric || null]);
-  });
+  const sections = readEdLines(box);
   if(!sections.length){ alert('Dejá al menos una línea con notas.'); return; }
   const target = findSong(id); if(!target) return;
   const updatedVersions = isGuitar ? target.versions : upsertVersion(target.versions, useKey, sections);
@@ -4193,6 +4194,8 @@ document.getElementById('seqModal').addEventListener('click', (e)=>{
   if(insB){ insB.closest('.seq-ed-line').insertAdjacentHTML('afterend', seqNewLineHtml()); return; }
   const delB = e.target.closest('.seq-ed-del');
   if(delB){ const box=document.querySelector('#seqEditor .seq-ed'); if(box && box.querySelectorAll('.seq-ed-line').length>1){ delB.closest('.seq-ed-line').remove(); } return; }
+  const addTopB = e.target.closest('.seq-ed-add-top');
+  if(addTopB){ addTopB.insertAdjacentHTML('afterend', seqNewLineHtml()); return; }
   const addB = e.target.closest('.seq-ed-add');
   if(addB){ addB.insertAdjacentHTML('beforebegin', seqNewLineHtml()); return; }
   if(e.target.closest('.seq-ed-save')){ saveSeqSong(); return; }
