@@ -119,7 +119,12 @@ h2{font-size:1rem;color:var(--muted);margin:0 0 4px;font-weight:600;}
 .seq-ed-chords:hover{background:rgba(124,58,237,.08);}
 .seq-ed-chords:focus{background:rgba(124,58,237,.12);box-shadow:0 0 0 2px rgba(124,58,237,.25);}
 .seq-ed-label[contenteditable],.seq-ed-lyric[contenteditable]{outline:none;border-radius:5px;padding:1px 4px;cursor:text;}
-.seq-ed-label[contenteditable]:focus,.seq-ed-lyric[contenteditable]:focus{box-shadow:0 0 0 2px rgba(124,58,237,.25);}
+.seq-ed-label[contenteditable]:hover,.seq-ed-lyric[contenteditable]:hover{background:rgba(124,58,237,.08);}
+.seq-ed-label[contenteditable]:focus,.seq-ed-lyric[contenteditable]:focus{background:rgba(124,58,237,.12);box-shadow:0 0 0 2px rgba(124,58,237,.25);}
+.seq-ed-colon{color:var(--muted);}
+.seq-ed-label:empty + .seq-ed-colon{display:none;}
+.seq-ed-lyric:not(:empty):before{content:'\201C';}
+.seq-ed-lyric:not(:empty):after{content:'\201D';}
 [contenteditable][data-ph]:empty:before{content:attr(data-ph);color:var(--muted);font-weight:normal;font-style:italic;opacity:.7;}
 .seq-ed-btns{float:right;display:inline-flex;gap:4px;margin-left:8px;}
 .seq-ed-btns button{width:26px;height:26px;border:1px solid var(--border);border-radius:6px;background:var(--card,#fff);cursor:pointer;font-size:0.95rem;line-height:1;display:flex;align-items:center;justify-content:center;opacity:.55;}
@@ -4143,22 +4148,16 @@ function seqLineBtns(){
     '<button type="button" class="seq-ed-del" title="Quitar línea">&times;</button>'+
   '</span>';
 }
+// Todas las líneas tienen sección, notas y letra editables inline (contenteditable).
 function seqLineHtml(label, chords, lyric){
-  return '<div class="seq-ed-line" data-label="'+escAttr(label||'')+'" data-lyric="'+escAttr(lyric||'')+'">'+
-    (label? '<span class="section-label'+(isChorusLabel(label)?' is-coro':'')+'">'+escAttr(label)+':</span> ' : '')+
-    '<span class="seq-ed-chords" contenteditable="true" spellcheck="false">'+escAttr(chords||'')+'</span>'+
-    (lyric? ' <span class="lyric">"'+escAttr(lyric)+'"</span>' : '')+
+  return '<div class="seq-ed-line">'+
+    '<span class="section-label seq-ed-label'+(isChorusLabel(label)?' is-coro':'')+'" contenteditable="true" spellcheck="false" data-ph="sección">'+escAttr(label||'')+'</span><span class="seq-ed-colon">:</span> '+
+    '<span class="seq-ed-chords" contenteditable="true" spellcheck="false" data-ph="notas">'+escAttr(chords||'')+'</span> '+
+    '<span class="lyric seq-ed-lyric" contenteditable="true" spellcheck="false" data-ph="letra (opcional)">'+escAttr(lyric||'')+'</span>'+
     seqLineBtns()+
   '</div>';
 }
-function seqNewLineHtml(){
-  return '<div class="seq-ed-line seq-ed-new" data-new="1">'+
-    '<span class="section-label seq-ed-label" contenteditable="true" spellcheck="false" data-ph="sección"></span><span class="seq-ed-colon">: </span>'+
-    '<span class="seq-ed-chords" contenteditable="true" spellcheck="false" data-ph="notas"></span>'+
-    ' <span class="lyric seq-ed-lyric" contenteditable="true" spellcheck="false" data-ph="letra (opcional)"></span>'+
-    seqLineBtns()+
-  '</div>';
-}
+function seqNewLineHtml(){ return seqLineHtml('','',''); }
 function closeSeqEditor(){
   const ed = document.getElementById('seqEditor'); if(ed) ed.innerHTML='';
 }
