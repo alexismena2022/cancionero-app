@@ -112,15 +112,18 @@ h2{font-size:1rem;color:var(--muted);margin:0 0 4px;font-weight:600;}
 .seq-other a{color:var(--accent);font-weight:bold;}
 #seqEditWrap{margin-top:14px;border-top:1px solid var(--border);padding-top:12px;}
 .seq-ed-hint{font-size:0.82rem;color:var(--muted);margin-bottom:10px;}
-.seq-ed-line{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;padding:5px 0;border-bottom:1px dashed var(--border);}
-.seq-ed-line .section-label{font-weight:bold;font-size:0.9rem;}
+.seq-ed-line{line-height:1.7;padding:3px 0;border-bottom:1px dashed var(--border);}
+.seq-ed-line .section-label{font-weight:bold;font-size:0.92rem;}
 .seq-ed-line .lyric{color:var(--muted);font-style:italic;font-size:0.9rem;}
-.seq-ed-chords{flex:1 1 140px;min-width:120px;font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:bold;letter-spacing:.5px;color:var(--accent);background:var(--card,#fff);border:1px solid var(--border);border-radius:7px;padding:6px 8px;font-size:0.95rem;text-transform:uppercase;}
-.seq-ed-chords:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 2px rgba(124,58,237,.2);}
-.seq-ed-label{flex:0 0 90px;max-width:110px;font-weight:bold;font-size:0.85rem;border:1px solid var(--border);border-radius:7px;padding:6px 8px;}
-.seq-ed-lyric{flex:1 1 160px;min-width:140px;font-style:italic;color:var(--muted);font-size:0.9rem;border:1px solid var(--border);border-radius:7px;padding:6px 8px;}
-.seq-ed-btns{display:inline-flex;gap:4px;margin-left:auto;}
-.seq-ed-btns button{width:30px;height:30px;border:1px solid var(--border);border-radius:7px;background:var(--card,#fff);cursor:pointer;font-size:1rem;line-height:1;display:flex;align-items:center;justify-content:center;}
+.seq-ed-chords{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:bold;letter-spacing:.5px;color:var(--accent);text-transform:uppercase;border-radius:5px;padding:1px 4px;outline:none;cursor:text;white-space:pre-wrap;}
+.seq-ed-chords:hover{background:rgba(124,58,237,.08);}
+.seq-ed-chords:focus{background:rgba(124,58,237,.12);box-shadow:0 0 0 2px rgba(124,58,237,.25);}
+.seq-ed-label[contenteditable],.seq-ed-lyric[contenteditable]{outline:none;border-radius:5px;padding:1px 4px;cursor:text;}
+.seq-ed-label[contenteditable]:focus,.seq-ed-lyric[contenteditable]:focus{box-shadow:0 0 0 2px rgba(124,58,237,.25);}
+[contenteditable][data-ph]:empty:before{content:attr(data-ph);color:var(--muted);font-weight:normal;font-style:italic;opacity:.7;}
+.seq-ed-btns{float:right;display:inline-flex;gap:4px;margin-left:8px;}
+.seq-ed-btns button{width:26px;height:26px;border:1px solid var(--border);border-radius:6px;background:var(--card,#fff);cursor:pointer;font-size:0.95rem;line-height:1;display:flex;align-items:center;justify-content:center;opacity:.55;}
+.seq-ed-btns button:hover{opacity:1;}
 .seq-ed-ins{color:#16a34a;}
 .seq-ed-del{color:#dc2626;}
 .seq-ed-add{width:100%;margin-top:10px;}
@@ -4126,24 +4129,24 @@ function renderSeqSong(){
     '</div>';
 }
 function seqLineBtns(){
-  return '<span class="seq-ed-btns">'+
+  return '<span class="seq-ed-btns" contenteditable="false">'+
     '<button type="button" class="seq-ed-ins" title="Insertar línea debajo">&#10133;</button>'+
     '<button type="button" class="seq-ed-del" title="Quitar línea">&times;</button>'+
   '</span>';
 }
 function seqLineHtml(label, chords, lyric){
   return '<div class="seq-ed-line" data-label="'+escAttr(label||'')+'" data-lyric="'+escAttr(lyric||'')+'">'+
-    (label? '<span class="section-label'+(isChorusLabel(label)?' is-coro':'')+'">'+escAttr(label)+':</span>' : '')+
-    '<input class="seq-ed-chords" value="'+escAttr(chords||'')+'" spellcheck="false" autocapitalize="characters" autocomplete="off">'+
-    (lyric? '<span class="lyric">"'+escAttr(lyric)+'"</span>' : '')+
+    (label? '<span class="section-label'+(isChorusLabel(label)?' is-coro':'')+'">'+escAttr(label)+':</span> ' : '')+
+    '<span class="seq-ed-chords" contenteditable="true" spellcheck="false">'+escAttr(chords||'')+'</span>'+
+    (lyric? ' <span class="lyric">"'+escAttr(lyric)+'"</span>' : '')+
     seqLineBtns()+
   '</div>';
 }
 function seqNewLineHtml(){
   return '<div class="seq-ed-line seq-ed-new" data-new="1">'+
-    '<input class="seq-ed-label" placeholder="sección" value="" autocomplete="off">'+
-    '<input class="seq-ed-chords" value="" placeholder="notas" spellcheck="false" autocapitalize="characters" autocomplete="off">'+
-    '<input class="seq-ed-lyric" placeholder="letra (opcional)" value="" autocomplete="off">'+
+    '<span class="section-label seq-ed-label" contenteditable="true" spellcheck="false" data-ph="sección"></span><span class="seq-ed-colon">: </span>'+
+    '<span class="seq-ed-chords" contenteditable="true" spellcheck="false" data-ph="notas"></span>'+
+    ' <span class="lyric seq-ed-lyric" contenteditable="true" spellcheck="false" data-ph="letra (opcional)"></span>'+
     seqLineBtns()+
   '</div>';
 }
@@ -4159,9 +4162,9 @@ function saveSeqSong(){
   box.querySelectorAll('.seq-ed-line').forEach(l=>{
     const labEl = l.querySelector('.seq-ed-label');
     const lyrEl = l.querySelector('.seq-ed-lyric');
-    const label = (labEl ? labEl.value : (l.getAttribute('data-label')||'')).trim();
-    const chords = normalizeChordLine((l.querySelector('.seq-ed-chords').value||'').replace(/\n/g,' ').trim());
-    const lyric = (lyrEl ? lyrEl.value : (l.getAttribute('data-lyric')||'')).trim();
+    const label = (labEl ? labEl.textContent : (l.getAttribute('data-label')||'')).trim();
+    const chords = normalizeChordLine((l.querySelector('.seq-ed-chords').textContent||'').replace(/\n/g,' ').replace(/\s+/g,' ').trim());
+    const lyric = (lyrEl ? lyrEl.textContent : (l.getAttribute('data-lyric')||'')).replace(/^"|"$/g,'').trim();
     if(chords) sections.push([label, chords, lyric || null]);
   });
   if(!sections.length){ alert('Dejá al menos una línea con notas.'); return; }
