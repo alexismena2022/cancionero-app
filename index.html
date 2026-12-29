@@ -117,7 +117,14 @@ h2{font-size:1rem;color:var(--muted);margin:0 0 4px;font-weight:600;}
 .seq-ed-line .lyric{color:var(--muted);font-style:italic;font-size:0.9rem;}
 .seq-ed-chords{flex:1 1 140px;min-width:120px;font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:bold;letter-spacing:.5px;color:var(--accent);background:var(--card,#fff);border:1px solid var(--border);border-radius:7px;padding:6px 8px;font-size:0.95rem;text-transform:uppercase;}
 .seq-ed-chords:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 2px rgba(124,58,237,.2);}
-.seq-ed-save{width:100%;margin-top:14px;}
+.seq-ed-label{flex:0 0 90px;max-width:110px;font-weight:bold;font-size:0.85rem;border:1px solid var(--border);border-radius:7px;padding:6px 8px;}
+.seq-ed-lyric{flex:1 1 160px;min-width:140px;font-style:italic;color:var(--muted);font-size:0.9rem;border:1px solid var(--border);border-radius:7px;padding:6px 8px;}
+.seq-ed-btns{display:inline-flex;gap:4px;margin-left:auto;}
+.seq-ed-btns button{width:30px;height:30px;border:1px solid var(--border);border-radius:7px;background:var(--card,#fff);cursor:pointer;font-size:1rem;line-height:1;display:flex;align-items:center;justify-content:center;}
+.seq-ed-ins{color:#16a34a;}
+.seq-ed-del{color:#dc2626;}
+.seq-ed-add{width:100%;margin-top:10px;}
+.seq-ed-save{width:100%;margin-top:10px;}
 /* Selector de tonos disponibles */
 .seq-tones{margin:0 0 12px;}
 .seq-tones-label{font-size:0.82rem;color:var(--muted);margin:0 0 7px;}
@@ -4109,20 +4116,36 @@ function renderSeqSong(){
   const isGuitar = currentNotationMode==='guitarra';
   const useKey = KEYS.includes(seqCurTone) ? seqCurTone : (song.versions[0] ? song.versions[0].key : 'DO');
   const resolved = isGuitar ? resolveGuitarVersion(song, useKey) : resolveVersion(song, useKey);
-  const lines = resolved.sections.map((sec,i)=>{
-    const [label, chords, lyric] = sec;
-    return '<div class="seq-ed-line" data-i="'+i+'" data-label="'+escAttr(label||'')+'" data-lyric="'+escAttr(lyric||'')+'">'+
-      (label? '<span class="section-label'+(isChorusLabel(label)?' is-coro':'')+'">'+escAttr(label)+':</span>' : '')+
-      '<input class="seq-ed-chords" value="'+escAttr(chords||'')+'" spellcheck="false" autocapitalize="characters" autocomplete="off">'+
-      (lyric? '<span class="lyric">"'+escAttr(lyric)+'"</span>' : '')+
-    '</div>';
-  }).join('');
+  const lines = resolved.sections.map(sec=> seqLineHtml(sec[0], sec[1], sec[2])).join('');
   ed.innerHTML =
     '<div class="seq-ed" data-id="'+escAttr(seqSongId)+'" data-edit-guitar="'+(isGuitar?'1':'')+'" data-key="'+escAttr(useKey)+'">'+
-      '<div class="seq-ed-hint">&#9998;&#65039; Tocá una línea de notas para corregirla (tono '+escAttr(useKey)+')</div>'+
+      '<div class="seq-ed-hint">&#9998;&#65039; Tocá una línea de notas para corregirla, o usá &#10133;/&times; para poner o sacar líneas (tono '+escAttr(useKey)+')</div>'+
       lines+
+      '<button type="button" class="smallbtn seq-ed-add">&#10133; Agregar línea al final</button>'+
       '<button type="button" class="be-save seq-ed-save">&#128190; Guardar cambios</button>'+
     '</div>';
+}
+function seqLineBtns(){
+  return '<span class="seq-ed-btns">'+
+    '<button type="button" class="seq-ed-ins" title="Insertar línea debajo">&#10133;</button>'+
+    '<button type="button" class="seq-ed-del" title="Quitar línea">&times;</button>'+
+  '</span>';
+}
+function seqLineHtml(label, chords, lyric){
+  return '<div class="seq-ed-line" data-label="'+escAttr(label||'')+'" data-lyric="'+escAttr(lyric||'')+'">'+
+    (label? '<span class="section-label'+(isChorusLabel(label)?' is-coro':'')+'">'+escAttr(label)+':</span>' : '')+
+    '<input class="seq-ed-chords" value="'+escAttr(chords||'')+'" spellcheck="false" autocapitalize="characters" autocomplete="off">'+
+    (lyric? '<span class="lyric">"'+escAttr(lyric)+'"</span>' : '')+
+    seqLineBtns()+
+  '</div>';
+}
+function seqNewLineHtml(){
+  return '<div class="seq-ed-line seq-ed-new" data-new="1">'+
+    '<input class="seq-ed-label" placeholder="sección" value="" autocomplete="off">'+
+    '<input class="seq-ed-chords" value="" placeholder="notas" spellcheck="false" autocapitalize="characters" autocomplete="off">'+
+    '<input class="seq-ed-lyric" placeholder="letra (opcional)" value="" autocomplete="off">'+
+    seqLineBtns()+
+  '</div>';
 }
 function closeSeqEditor(){
   const ed = document.getElementById('seqEditor'); if(ed) ed.innerHTML='';
@@ -4134,9 +4157,11 @@ function saveSeqSong(){
   const useKey = box.getAttribute('data-key');
   const sections = [];
   box.querySelectorAll('.seq-ed-line').forEach(l=>{
-    const label = l.getAttribute('data-label')||'';
+    const labEl = l.querySelector('.seq-ed-label');
+    const lyrEl = l.querySelector('.seq-ed-lyric');
+    const label = (labEl ? labEl.value : (l.getAttribute('data-label')||'')).trim();
     const chords = normalizeChordLine((l.querySelector('.seq-ed-chords').value||'').replace(/\n/g,' ').trim());
-    const lyric = l.getAttribute('data-lyric')||'';
+    const lyric = (lyrEl ? lyrEl.value : (l.getAttribute('data-lyric')||'')).trim();
     if(chords) sections.push([label, chords, lyric || null]);
   });
   if(!sections.length){ alert('Dejá al menos una línea con notas.'); return; }
@@ -4161,6 +4186,12 @@ document.getElementById('seqModal').addEventListener('click', (e)=>{
   if(e.target.id === 'seqModal' || e.target.closest('.seq-close')){ closeSeqModal(); return; }
   const tb = e.target.closest('.seq-tone');
   if(tb){ playSeqTone(tb.getAttribute('data-tone')); return; }
+  const insB = e.target.closest('.seq-ed-ins');
+  if(insB){ insB.closest('.seq-ed-line').insertAdjacentHTML('afterend', seqNewLineHtml()); return; }
+  const delB = e.target.closest('.seq-ed-del');
+  if(delB){ const box=document.querySelector('#seqEditor .seq-ed'); if(box && box.querySelectorAll('.seq-ed-line').length>1){ delB.closest('.seq-ed-line').remove(); } return; }
+  const addB = e.target.closest('.seq-ed-add');
+  if(addB){ addB.insertAdjacentHTML('beforebegin', seqNewLineHtml()); return; }
   if(e.target.closest('.seq-ed-save')){ saveSeqSong(); return; }
 });
 document.addEventListener('keydown', (e)=>{
