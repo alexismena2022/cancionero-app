@@ -119,6 +119,7 @@ select.keysel{background:#211f2b;color:#eceaf6;border:1px solid #434061;border-r
   <div id="songs"></div>
 
   <h2 id="queueTitle">Para tocar (<span id="queueCount">0</span>)</h2>
+  <button class="btn" id="updateListBtn" style="display:none;margin-bottom:8px">&#128190; Actualizar lista "<span id="updateListName"></span>"</button>
   <div id="queue"></div>
   <button class="btn btn-main" id="goLive">&#127908; Modo en vivo</button>
   <div class="ver" id="verLabel"></div>
@@ -307,6 +308,20 @@ function refresh(){
 
 /* ---------- cola para tocar ---------- */
 var queue = lsGet(QUEUE_KEY) || [];
+var QUEUE_LIST_KEY = 'cancionero_lite_queue_list_v1';
+var _ql = lsGet(QUEUE_LIST_KEY) || {};
+var queueListId = _ql.id || null, queueListName = _ql.name || '';
+function setQueueList(id, name){
+  queueListId = id || null; queueListName = name || '';
+  lsSet(QUEUE_LIST_KEY, {id:queueListId, name:queueListName});
+  updateUpdateListBtn();
+}
+function updateUpdateListBtn(){
+  var b = $('updateListBtn'); if(!b) return;
+  var show = !!queueListId && queue.length > 0;
+  b.style.display = show ? '' : 'none';
+  var n = $('updateListName'); if(n) n.textContent = queueListName;
+}
 function saveQueue(){ lsSet(QUEUE_KEY, queue); }
 function inQueue(id){ for(var i=0;i<queue.length;i++){ if(queue[i].id===id) return i; } return -1; }
 function cleanQueue(){
@@ -354,6 +369,7 @@ function renderQueue(){
   }
   $('queue').innerHTML = h || '<div class="empty">Tocá canciones de la búsqueda para agregarlas, o abrí una lista guardada.</div>';
   $('queueCount').innerHTML = queue.length;
+  updateUpdateListBtn();
 }
 function renderAll(){ cleanQueue(); renderLists(); renderSongs(); renderQueue(); }
 
@@ -370,7 +386,7 @@ function openList(i, golive){
   }
   if(missing.length) alert('Estas canciones no están en la tablet (probá "Actualizar canciones"): ' + missing.join(', '));
   if(!nq.length) return;
-  queue = nq; saveQueue(); renderSongs(); renderQueue();
+  queue = nq; saveQueue(); setQueueList(l.id, l.name); renderSongs(); renderQueue();
   if(golive){ openLive(0); }
   else { var el = $('queueTitle'); if(el && el.scrollIntoView) el.scrollIntoView(); }
 }
@@ -573,6 +589,23 @@ $('pvKey').onchange = function(){ pvKey = this.value; renderPreview(); };
 $('search').oninput = renderSongs;
 $('search').onkeyup = renderSongs;
 $('goLive').onclick = function(){ openLive(0); };
+$('updateListBtn').onclick = function(){
+  if(!queueListId) return;
+  if(!queue.length){ alert('La lista quedaría vacía. Agregá al menos una canción.'); return; }
+  var items = [];
+  for(var i=0;i<queue.length;i++){ var s = findSong(queue[i].id); items.push({ id:queue[i].id, title: s ? s.title : '', key: queue[i].key }); }
+  setStatus('Actualizando lista...');
+  cloudMutate('lists', function(cur){
+    cur = (cur && cur.length !== undefined) ? cur : [];
+    var found = false;
+    for(var i=0;i<cur.length;i++){ if(cur[i].id===queueListId){ cur[i].items = items; cur[i].updated = new Date().toISOString(); found = true; break; } }
+    if(!found){ cur.push({ id:queueListId, name:queueListName, updated:new Date().toISOString(), items:items }); }
+    return cur;
+  }, function(ok, finalValue){
+    if(ok){ data.lists = finalValue; lsSet(DATA_KEY, data); renderLists(); setStatus('Lista "'+queueListName+'" actualizada.'); }
+    else { setStatus(''); alert('No se pudo actualizar la lista (necesitás internet). Probá de nuevo.'); }
+  });
+};
 $('songs').onclick = function(e){
   var t = e.target; while(t && t !== this && !t.getAttribute('data-add')) t = t.parentNode;
   if(!t || t === this) return;
