@@ -241,6 +241,8 @@ h2{font-size:1rem;color:var(--muted);margin:0 0 4px;font-weight:600;}
 .smallbtn{font-size:0.78rem;background:var(--accent-light);color:var(--accent);border:1px solid var(--border);
   border-radius:8px;padding:6px 10px;cursor:pointer;font-family:Arial,sans-serif;}
 .form-actions{display:flex;gap:8px;margin-top:12px;}
+.lists-toggle{width:100%;text-align:left;font-size:0.95rem;font-weight:bold;background:var(--accent-light);color:var(--accent);border:1px solid var(--border);border-radius:10px;padding:11px 14px;cursor:pointer;margin-top:10px;font-family:Arial,sans-serif;}
+.lists-toggle:hover{filter:brightness(.97);}
 .form-actions button{flex:1;padding:10px;border:none;border-radius:8px;font-weight:bold;cursor:pointer;color:#fff;}
 #saveSongBtn{background:var(--green);}
 #cancelSongBtn{background:#999;}
@@ -682,8 +684,9 @@ html.dark-theme .grado-btn:active .roman, html.dark-theme .grado-btn.playing .ro
         <div id="listSaveInfo"></div>
         <button type="button" id="saveListBtn">&#128190; Guardar lista</button>
       </div>
-      <div id="listsContainer"></div>
-      <div id="listsEmpty">Todavía no guardaste ninguna lista.</div>
+      <button type="button" id="listsToggle" class="lists-toggle" aria-expanded="false">&#9656; Ver listas guardadas (<span id="listsToggleCount">0</span>)</button>
+      <div id="listsContainer" style="display:none;"></div>
+      <div id="listsEmpty" style="display:none;">Todavía no guardaste ninguna lista.</div>
     </div>
     </div>
 
@@ -2492,12 +2495,19 @@ function makeListButton(label, act, cls){
   b.textContent = label;
   return b;
 }
+let listsOpen = false;
 function renderLists(){
   listSaveInfo.textContent = cart.length
     ? 'Tu cancionero actual tiene '+cart.length+(cart.length===1?' canción.':' canciones.')
     : 'Tu cancionero está vacío: tildá canciones en la pestaña Buscar para armarlo.';
   listsContainer.innerHTML = '';
-  listsEmpty.style.display = lists.length ? 'none' : 'block';
+  const tg = document.getElementById('listsToggle');
+  const tgc = document.getElementById('listsToggleCount');
+  if(tgc) tgc.textContent = lists.length;
+  if(tg){ tg.setAttribute('aria-expanded', listsOpen?'true':'false'); tg.firstChild.textContent = (listsOpen?'\u25BE':'\u25B8')+' '+(listsOpen?'Ocultar':'Ver')+' listas guardadas ('; }
+  listsContainer.style.display = listsOpen ? '' : 'none';
+  listsEmpty.style.display = (listsOpen && !lists.length) ? 'block' : 'none';
+  if(!listsOpen) return;
   const sorted = lists.slice().sort((a,b)=> String(b.updated||'').localeCompare(String(a.updated||'')));
   sorted.forEach(l=>{
     const items = Array.isArray(l.items) ? l.items : [];
@@ -2634,6 +2644,7 @@ async function refreshListsFromCloud(){
     }
   }catch(e){ console.warn('No se pudieron traer las listas de la nube', e); }
 }
+(function(){ const t=document.getElementById('listsToggle'); if(t) t.addEventListener('click', ()=>{ listsOpen=!listsOpen; renderLists(); }); })();
 renderLists();
 
 // ---------- convertidor de hojas pegadas (La Cuerda, Cifra Club, etc.) ----------

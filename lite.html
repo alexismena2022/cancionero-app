@@ -111,8 +111,8 @@ select.keysel{background:#211f2b;color:#eceaf6;border:1px solid #434061;border-r
   <button class="btn btn-small" id="exportBtn" style="margin-left:6px">&#8681; Exportar copia</button>
   <div id="status"></div>
 
-  <h2>Listas guardadas</h2>
-  <div id="lists"></div>
+  <button type="button" id="listsToggle" class="btn" style="width:100%;text-align:left;font-weight:bold;margin-bottom:8px">&#9656; Listas guardadas (<span id="listsCount">0</span>)</button>
+  <div id="lists" style="display:none"></div>
 
   <h2>Armar en el momento</h2>
   <input id="search" type="text" placeholder="Buscar canción...">
@@ -330,8 +330,13 @@ function cleanQueue(){
   queue = out;
 }
 
+var listsOpen = false;
 function renderLists(){
   var ls = data.lists || [], h = '';
+  var lc = $('listsCount'); if(lc) lc.innerHTML = ls.length;
+  var lt = $('listsToggle'); if(lt) lt.firstChild.textContent = (listsOpen?'\u25BE':'\u25B8')+' Listas guardadas (';
+  var box = $('lists'); if(box) box.style.display = listsOpen ? '' : 'none';
+  if(!listsOpen){ return; }
   for(var i=0;i<ls.length;i++){
     var n = (ls[i].items || []).length;
     h += '<div class="row"><div class="grow"><div class="t">' + esc(ls[i].name) + '</div><div class="k">' + n + (n===1?' canción':' canciones') + '</div></div>' +
@@ -614,6 +619,7 @@ $('songs').onclick = function(e){
   else queue.splice(pos, 1);
   saveQueue(); renderSongs(); renderQueue();
 };
+$('listsToggle').onclick = function(){ listsOpen = !listsOpen; renderLists(); };
 $('lists').onclick = function(e){
   var live = e.target.getAttribute('data-list'), prev = e.target.getAttribute('data-preview');
   if(live !== null) openList(+live, true);
